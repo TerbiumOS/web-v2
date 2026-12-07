@@ -8,7 +8,7 @@ import type * as ScramjetControllerGlobal from "@mercuryworkshop/scramjet-contro
 import type { FSType, ShellType, TFSType } from "@terbiumos/tfs";
 import type { createAuthClient } from "better-auth/client";
 import * as fflate from "fflate";
-import type { HTTPSession, libcurl } from "libcurl.js";
+import type { NovaFacadeType } from "./nova";
 import type { System } from "./apis/System";
 import type { TSLParser } from "./apis/utils/TSLParser";
 import type { WindowInformation } from "./liquor/AliceWM";
@@ -33,7 +33,7 @@ declare global {
 		tfs: TFSType;
 		loadLock: boolean;
 		libcurlLock: boolean;
-		libcurlSession: HTTPSession;
+		libcurlSession: any;
 		__scramjet$config: SJConfig;
 		__scramjet$flags: SJFlags;
 		scramjetTb: SJController;
@@ -630,7 +630,8 @@ export interface COM {
 			list(): Promise<string[]>;
 		};
 	};
-	libcurl: typeof libcurl;
+	libcurl: NovaFacadeType;
+	net: NovaFacadeType;
 	fflate: typeof fflate;
 	fs: FSType;
 	vfs: vFS;

@@ -1,8 +1,6 @@
-import novaInit, { LibCurl } from "@nightnetwork/nova";
+import { type LibCurl } from "@nightnetwork/nova";
 import type { BootReplNetOptions } from "@nightnetwork/dusk";
 import { wispServerUrl, type UserSettings } from "../../../types";
-
-let novaInitialized = false;
 
 /**
  * Setup networking configuration for Dusk with Nova HTTP client.
@@ -11,15 +9,15 @@ let novaInitialized = false;
  */
 export async function setupNetworking(proxyUrl?: string): Promise<BootReplNetOptions> {
 	try {
-		if (!novaInitialized) {
+		/*if (!novaInitialized) {
 			await novaInit();
 			novaInitialized = true;
 			console.info("[Dusk Net] Nova HTTP client initialized");
-		}
+		}*/
 		const wispUrl = proxyUrl ?? (await getDefaultWispProxyUrl());
 		const netConfig: BootReplNetOptions = {
 			loadLibcurl: async () => {
-				return new LibCurl();
+				return window.tb.libcurl as unknown as LibCurl;
 			},
 			proxyUrl: wispUrl,
 		};

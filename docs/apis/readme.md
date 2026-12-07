@@ -13,6 +13,7 @@ So you're looking to use Terbium APIs. Well, you're in the right place! Terbium 
   - [Context Menu](#contextmenu)
   - [User](#user)
   - [Proxy](#proxy)
+  - [Network](#network)
   - [Notification](#notification)
   - [Dialog](#dialog)
   - [Node](#node)
@@ -414,6 +415,23 @@ So you're looking to use Terbium APIs. Well, you're in the right place! Terbium 
       ```javascript
       await tb.proxy.decode('https://google.com', 'XOR')
       ```
+
+### Network
+
+`tb.net` is Terbium's network API. It currently exposes the Nova-backed
+libcurl-compatible client used internally by Terbium. `tb.libcurl` remains as
+an alias for compatibility with existing apps; both properties reference the
+same shared Nova instance.
+
+- **`await tb.net.readyPromise()`** — waits for Nova's WASM runtime to initialize.
+- **`tb.net.set_websocket(url)`** — sets the Wisp server URL.
+- **`tb.net.fetch(input, options?)`** — performs a fetch through Nova.
+- **`new tb.net.HTTPSession(options)`** — creates a cookie/session-aware HTTP session.
+- **`tb.net.WebSocket(url, protocols?, options?)`** — creates a Wisp-backed WebSocket.
+
+Nova is initialized once and follows Terbium's existing load-lock/shared-instance
+rules. `load_wasm()` is retained as a no-op-compatible async method for older
+applications, but new applications should use `readyPromise()`.
 
 ### Notification
   - **Message [🧪Experimental]**
@@ -1399,8 +1417,8 @@ Return all active PIDs.
         ```
 
 ### Additional Libraries
-  - **[libcurl](https://www.npmjs.com/package/libcurl.js)**
-    - Description: The libcurl networking API, used in Anura.net, TB Apps and tb.system.download
+  - **Nova**
+    - Description: Nova-backed networking API used by Anura.net, Terbium apps, and `tb.system.download`. `tb.libcurl` is retained as a compatibility alias.
   - **[fflate](https://www.npmjs.com/package/fflate)**
     - Description: ZIP compression/decompression tool for Anura File Manager and TB Files App
   - **fs**

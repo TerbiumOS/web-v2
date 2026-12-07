@@ -1,7 +1,7 @@
 // @ts-expect-error types
 import type { SpawnOptions } from "@nightnetwork/dusk";
 import * as fflate from "fflate";
-import { libcurl } from "libcurl.js";
+import { net as libcurl } from "./nova";
 import apps from "../apps.json";
 import { hash } from "../hash.json";
 import paths from "../installer.json";
@@ -35,6 +35,17 @@ const { Controller } = $scramjetController;
 
 const system = new System();
 const pw = new pwd();
+
+function stableStringify(value: unknown): string {
+	if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
+	if (value && typeof value === "object") {
+		return `{${Object.entries(value as Record<string, unknown>)
+			.sort(([left], [right]) => left.localeCompare(right))
+			.map(([key, entry]) => `${JSON.stringify(key)}:${stableStringify(entry)}`)
+			.join(",")}}`;
+	}
+	return JSON.stringify(value);
+}
 declare global {
 	const tb: COM;
 	interface Window {
@@ -1017,6 +1028,7 @@ export default async function Api() {
 			},
 		},
 		libcurl: libcurl,
+		net: libcurl,
 		fflate: fflate,
 		fs: window.tb.fs,
 		vfs: await vFS.create(),
@@ -1200,11 +1212,13 @@ export default async function Api() {
 					const info = await window.tb.tauth.getInfo();
 					if (!info) throw new Error("No TACC info found");
 					window.tb.tauth.sync.isSyncing = true;
-					const data = await getinfo(null, null, "tbs");
-					console.log("[TAUTH] Retrieved synced data from cloud");
-					await window.tb.fs.promises.writeFile(`/home/${info.username}/settings.json`, JSON.stringify(data.settings[0].settings, null, 2), "utf8");
-					await window.tb.fs.promises.writeFile(`/apps/user/${info.username}/files/davs.json`, JSON.stringify(data.settings[0].davs, null, 2), "utf8");
-					await window.tb.fs.promises.writeFile(`/apps/user/${info.username}/app store/repos.json`, JSON.stringify(data.settings[0].apps.repos || [], null, 2), "utf8");
+					try {
+						const data = await getinfo(null, null, "tbs");
+						if (!data.settings?.[0]) throw new Error("Terbium Cloud returned no valid sync data");
+						console.log("[TAUTH] Retrieved synced data from cloud");
+						await window.tb.fs.promises.writeFile(`/home/${info.username}/settings.json`, JSON.stringify(data.settings[0].settings, null, 2), "utf8");
+						await window.tb.fs.promises.writeFile(`/apps/user/${info.username}/files/davs.json`, JSON.stringify(data.settings[0].davs, null, 2), "utf8");
+						await window.tb.fs.promises.writeFile(`/apps/user/${info.username}/app store/repos.json`, JSON.stringify(data.settings[0].apps.repos || [], null, 2), "utf8");
 					if (data.settings[0].apps.installed && Array.isArray(data.settings[0].apps.installed)) {
 						const cloudAppUrls = data.settings[0].apps.installed;
 						console.log("[TAUTH] Cloud app URLs:", cloudAppUrls);
@@ -1312,18 +1326,21 @@ export default async function Api() {
 							console.log("[TAUTH] All cloud apps are already installed");
 						}
 					}
-					window.dispatchEvent(new Event("updWallpaper"));
-					window.dispatchEvent(new CustomEvent("proxy-change"));
-					window.dispatchEvent(new Event("upd-accent"));
-					window.tb.tauth.sync.isSyncing = false;
+						window.dispatchEvent(new Event("updWallpaper"));
+						window.dispatchEvent(new CustomEvent("proxy-change"));
+						window.dispatchEvent(new Event("upd-accent"));
+					} finally {
+						window.tb.tauth.sync.isSyncing = false;
+					}
 				},
 				upload: async (force = false) => {
 					const info = await window.tb.tauth.getInfo();
 					if (!info) throw new Error("No TACC info found");
 					window.tb.tauth.sync.isSyncing = true;
-					const settings: UserSettings = JSON.parse(await window.tb.fs.promises.readFile(`/home/${info.username}/settings.json`, "utf8"));
-					const davs = JSON.parse(await window.tb.fs.promises.readFile(`/apps/user/${info.username}/files/davs.json`, "utf8"));
-					if (!settings.wallpaper.startsWith("/assets/wallpapers") && !settings.wallpaper.startsWith("data:")) {
+					try {
+						const settings: UserSettings = JSON.parse(await window.tb.fs.promises.readFile(`/home/${info.username}/settings.json`, "utf8"));
+						const davs = JSON.parse(await window.tb.fs.promises.readFile(`/apps/user/${info.username}/files/davs.json`, "utf8"));
+						if (!settings.wallpaper.startsWith("/assets/wallpapers") && !settings.wallpaper.startsWith("data:")) {
 						const res = await fetch(`/fs/${settings.wallpaper}`);
 						const blob = await res.blob();
 						const reader = new FileReader();
@@ -1340,8 +1357,8 @@ export default async function Api() {
 							};
 						});
 						reader.readAsDataURL(blob);
-						settings.wallpaper = await dataURL;
-					}
+							settings.wallpaper = await dataURL;
+						}
 					const installedApps = JSON.parse(await window.tb.fs.promises.readFile("/apps/installed.json", "utf8"));
 					const appUrls: string[] = [];
 					for (const app of installedApps) {
@@ -1357,34 +1374,47 @@ export default async function Api() {
 							console.warn(`[TAUTH] Could not read config for ${app.name}:`, err);
 						}
 					}
-					if (!force) {
-						try {
-							const cloudData = await getinfo(null, null, "tbs");
-							const cloudAppUrls = cloudData.settings[0]?.apps?.installed || [];
-							const localSorted = [...appUrls].sort();
-							const cloudSorted = [...cloudAppUrls].sort();
-							if (JSON.stringify(localSorted) === JSON.stringify(cloudSorted)) {
-								console.log("[TAUTH] App list unchanged, skipping upload");
-								window.tb.tauth.sync.isSyncing = false;
-								return;
-							}
-						} catch (err) {
-							console.warn("[TAUTH] Could not check cloud state, uploading anyway:", err);
-						}
-					}
+					const repos = JSON.parse(await window.tb.fs.promises.readFile(`/apps/user/${info.username}/app store/repos.json`, "utf8"));
 					const toupload = [
 						{
 							settings: settings,
 							apps: {
-								repos: JSON.parse(await window.tb.fs.promises.readFile(`/apps/user/${info.username}/app store/repos.json`, "utf8")),
+								repos,
 								installed: appUrls,
 							},
 							davs: davs,
 						},
 					];
-					setinfo(null, null, "tbs", toupload);
-					console.log("[TAUTH] Uploaded synced data to cloud");
+					let changedSections = ["settings", "davs", "app repositories", "installed apps"];
+					if (!force) {
+						try {
+							const cloudData = await getinfo(null, null, "tbs");
+							const cloud = cloudData.settings?.[0];
+							if (cloud) {
+								const cloudApps = cloud.apps && !Array.isArray(cloud.apps) ? cloud.apps : {};
+								const cloudRepos = Array.isArray(cloudApps.repos) ? cloudApps.repos : [];
+								const cloudInstalled = Array.isArray(cloudApps.installed) ? cloudApps.installed : [];
+								changedSections = [];
+								if (stableStringify(cloud.settings) !== stableStringify(settings)) changedSections.push("settings");
+								if (stableStringify(cloud.davs) !== stableStringify(davs)) changedSections.push("davs");
+								if (stableStringify(cloudRepos) !== stableStringify(repos)) changedSections.push("app repositories");
+								if (stableStringify([...cloudInstalled].sort()) !== stableStringify([...appUrls].sort())) changedSections.push("installed apps");
+							}
+						} catch (error) {
+							// If the comparison request fails, retain the default list so
+							// local changes are not lost and retry the complete upload.
+							console.warn("[TAUTH] Could not compare cloud sync state; uploading all sections:", error);
+						}
+					}
+					if (changedSections.length === 0) {
+						console.log("[TAUTH] Cloud sync already current; skipped upload");
+						return;
+					}
+					await setinfo(null, null, "tbs", toupload);
+					console.log(`[TAUTH] Uploaded changed sync sections: ${changedSections.join(", ")}`);
+				} finally {
 					window.tb.tauth.sync.isSyncing = false;
+				}
 				},
 				isSyncing: false,
 			},
@@ -1930,7 +1960,7 @@ export default async function Api() {
 	window.ExternalApp = ExternalApp;
 	window.ExternalLib = ExternalLib;
 	window.electron = new Lemonade();
-	window.tb.libcurl.load_wasm("https://cdn.jsdelivr.net/npm/libcurl.js@0.7.5/libcurl.wasm");
+	await libcurl.readyPromise();
 	const getupds = async () => {
 		if (hash !== (await window.tb.fs.promises.readFile("/system/etc/terbium/hash.cache", "utf8"))) {
 			await window.tb.fs.promises.writeFile("/system/etc/terbium/hash.cache", "invalid");

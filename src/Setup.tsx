@@ -8,7 +8,7 @@ import { init } from "./init";
 import { fileExists, User, wispServerUrl } from "./sys/types";
 import { CropperModal } from "./sys/gui/CropperModal";
 import { InformationCircleIcon } from "@heroicons/react/24/outline";
-import { libcurl } from "libcurl.js";
+import { net as libcurl } from "./sys/nova";
 import { auth, getinfo, setinfo } from "./sys/apis/utils/tauth";
 const pw = new pwd();
 
@@ -52,9 +52,8 @@ export default function Setup() {
 	};
 	if (!window.libcurlLock) {
 		window.libcurlLock = true;
-		libcurl.load_wasm("https://cdn.jsdelivr.net/npm/libcurl.js@0.7.5/libcurl.wasm");
+		void libcurl.readyPromise();
 	}
-	// @ts-expect-error no types
 	libcurl.set_websocket(wispServerUrl);
 	const authClient = auth;
 	const randomColors = ["orange", "red", "green", "blue", "purple", "pink", "yellow"];
@@ -131,13 +130,17 @@ export default function Setup() {
 				answer: pw.harden(data.securityQuestion.answer),
 			};
 		}
+		let settings = JSON.parse(await window.tb.fs.promises.readFile(`/home/${usr}/settings.json`, "utf8"));
 		if (sessionStorage.getItem("tacc-settings") === "null") {
 			const tosave = {
-				settings: userInf,
-				apps: [],
+				settings,
+				apps: {
+					repos: [],
+					installed: [],
+				},
 				davs: [],
 			};
-			await setinfo(email as string, data["password"] as string, "tbs", tosave);
+			await setinfo(email as string, data["password"] as string, "tbs", [tosave]);
 		}
 		window.dispatchEvent(new CustomEvent("oobe-setupstage", { detail: "Finalizing setup..." }));
 		await window.tb.fs.promises.writeFile(`/home/${usr}/user.json`, JSON.stringify(userInf), "utf8");
@@ -147,8 +150,35 @@ export default function Setup() {
 		await window.tb.fs.promises.mkdir(`/home/${usr}/videos/`);
 		await window.tb.fs.promises.mkdir(`/home/${usr}/music/`);
 		window.dispatchEvent(new CustomEvent("oobe-setupstage", { detail: "Finalizing settings..." }));
-		let settings = JSON.parse(await window.tb.fs.promises.readFile(`/home/${usr}/settings.json`, "utf8"));
-		let syssettings = JSON.parse(await window.tb.fs.promises.readFile("/system/etc/terbium/settings.json", "utf8"));
+		const systemSettingsPath = "/system/etc/terbium/settings.json";
+		if (!(await fileExists(systemSettingsPath))) {
+			for (const directory of ["/system/etc", "/system/etc/terbium"]) {
+				try {
+					await window.tb.fs.promises.mkdir(directory);
+				} catch {
+					// The directory already exists.
+				}
+			}
+			await window.tb.fs.promises.writeFile(
+				systemSettingsPath,
+				JSON.stringify({
+					theme: "dark",
+					"system-blur": true,
+					"dock-full": false,
+					fileAssociatedApps: {
+						text: "text-editor",
+						image: "media-viewer",
+						video: "media-viewer",
+						audio: "media-viewer",
+					},
+					location: "40.7831,-73.9712",
+					weather: { unit: "Celsius" },
+					"host-name": "terbium",
+				}),
+				"utf8",
+			);
+		}
+		let syssettings = JSON.parse(await window.tb.fs.promises.readFile(systemSettingsPath, "utf8"));
 		if (!syssettings["setup"] || syssettings["setup"] === false) {
 			syssettings["setup"] = true;
 		}
@@ -162,7 +192,7 @@ export default function Setup() {
 		const wsrv = sessionStorage.getItem("selectedBare") || wispServerUrl;
 		settings["wispServer"] = wsrv;
 		await window.tb.fs.promises.writeFile(`/home/${usr}/settings.json`, JSON.stringify(settings), "utf8");
-		await window.tb.fs.promises.writeFile("/system/etc/terbium/settings.json", JSON.stringify(syssettings), "utf8");
+		await window.tb.fs.promises.writeFile(systemSettingsPath, JSON.stringify(syssettings), "utf8");
 		window.dispatchEvent(new CustomEvent("oobe-setupstage", { detail: "Finalizing setup..." }));
 		const wispExist = await fileExists("//apps/system/settings.tapp/wisp-servers.json");
 		if (!wispExist) {
@@ -716,7 +746,20 @@ export default function Setup() {
 		nextButtonClick = () => {
 			Next(5);
 		};
-		const opts = JSON.parse(sessionStorage.getItem("tacc-settings") as string) || [];
+		const rawSettings = sessionStorage.getItem("tacc-settings");
+		let parsedSettings: unknown = [];
+		if (rawSettings && rawSettings !== "null") {
+			try {
+				parsedSettings = JSON.parse(rawSettings);
+			} catch (error) {
+				console.warn("[Setup] Unable to parse synced Terbium Cloud settings:", error);
+			}
+		}
+		const opts = Array.isArray(parsedSettings)
+			? parsedSettings
+			: parsedSettings && typeof parsedSettings === "object"
+				? [parsedSettings]
+				: [];
 		type OptionItem = { id: string; label: string; raw: any };
 		const isb64 = (v: any) => {
 			if (!v || typeof v !== "string") return false;
@@ -726,7 +769,7 @@ export default function Setup() {
 		};
 		const normalizeRaw = (r: any) => (typeof r === "string" && isb64(r) ? "Synced Wallpaper" : r);
 		const getOptions = (cat: string): OptionItem[] => {
-			const val = (opts[0] as any)[cat];
+			const val = (opts[0] as any)?.[cat];
 			if (cat === "settings" && val && typeof val === "object") {
 				const copy = { ...val };
 				return Object.entries(copy).flatMap(([k, v]) => {
@@ -750,7 +793,7 @@ export default function Setup() {
 			}
 			return [{ id: cat, label: `${cat}: ${String(val)}`, raw: normalizeRaw(val) }];
 		};
-		const categories = Object.keys(opts[0]);
+		const categories = Object.keys((opts[0] as Record<string, unknown> | undefined) ?? {});
 		const [currMap, setCurrMap] = useState<Record<string, string[]>>(() =>
 			categories.reduce(
 				(acc, cat) => {

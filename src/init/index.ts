@@ -1,6 +1,6 @@
 import apps from "../apps.json";
 import { hash } from "../hash.json";
-import { dirExists, wispServerUrl, type TAuthSSData, type UserSettings } from "../sys/types";
+import { dirExists, fileExists, wispServerUrl, type TAuthSSData, type UserSettings } from "../sys/types";
 import { copyfs } from "./fs.init";
 
 export async function init() {
@@ -97,6 +97,29 @@ export async function init() {
 		await window.tb.fs.promises.writeFile("/system/var/terbium/recent.json", JSON.stringify(recentApps));
 	}
 
+	if (!(await dirExists("/system/etc"))) await window.tb.fs.promises.mkdir("/system/etc");
+	if (!(await dirExists("/system/etc/terbium"))) await window.tb.fs.promises.mkdir("/system/etc/terbium");
+	if (!(await fileExists("/system/etc/terbium/settings.json"))) {
+		await window.tb.fs.promises.writeFile(
+			"/system/etc/terbium/settings.json",
+			JSON.stringify({
+				theme: "dark",
+				"system-blur": true,
+				"dock-full": false,
+				fileAssociatedApps: {
+					text: "text-editor",
+					image: "media-viewer",
+					video: "media-viewer",
+					audio: "media-viewer",
+				},
+				location: "40.7831,-73.9712",
+				weather: { unit: "Celsius" },
+				"host-name": "terbium",
+			}),
+			"utf8",
+		);
+	}
+
 	const tcaccSettings: TAuthSSData = sessionStorage.getItem("tacc-settings") ? JSON.parse(sessionStorage.getItem("tacc-settings")!) : null;
 	var items: any[] = [];
 
@@ -127,11 +150,17 @@ export async function init() {
 				alwaysFullscreen: false,
 			},
 		};
-		if (tcaccSettings && Array.isArray(tcaccSettings) && tcaccSettings[0] && tcaccSettings[0].settings) {
-			userSettings = {
-				...userSettings,
-				...tcaccSettings[0].settings,
-			};
+	if (tcaccSettings && Array.isArray(tcaccSettings) && tcaccSettings[0] && tcaccSettings[0].settings) {
+		const cloudSettings = { ...tcaccSettings[0].settings } as Record<string, unknown>;
+		// Keep account identity in user.json. Older OOBE builds accidentally
+		// uploaded user.json as the cloud settings object.
+		for (const key of ["id", "username", "password", "perm", "pfp", "email", "securityQuestion"]) {
+			delete cloudSettings[key];
+		}
+		userSettings = {
+			...userSettings,
+			...cloudSettings,
+		};
 		}
 		await window.tb.fs.promises.writeFile(`/home/${user}/settings.json`, JSON.stringify(userSettings));
 		await window.tb.fs.promises.mkdir(`/home/${user}/desktop`);

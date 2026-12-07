@@ -36,15 +36,8 @@ export default class LibcurlClient implements ProxyTransport {
 
 	async init() {
 		if (this.transport) window.tb.libcurl.transport = this.transport;
-		if (!window.tb.libcurl.ready) {
-			await new Promise((resolve, reject) => {
-				window.tb.libcurl.onload = () => {
-					console.log("loaded libcurl.js v" + window.tb.libcurl.version.lib);
-					this.ready = true;
-					resolve(null);
-				};
-			});
-		}
+		await window.tb.libcurl.readyPromise();
+		console.log("loaded Nova v" + window.tb.libcurl.version.lib);
 
 		window.tb.libcurl.set_websocket(this.wisp as websocketUrl);
 		this.session = new window.tb.libcurl.HTTPSession({
@@ -55,7 +48,7 @@ export default class LibcurlClient implements ProxyTransport {
 
 		this.ready = window.tb.libcurl.ready;
 		if (this.ready) {
-			console.log("running libcurl.js v" + window.tb.libcurl.version.lib);
+			console.log("running Nova v" + window.tb.libcurl.version.lib);
 			return;
 		}
 	}
