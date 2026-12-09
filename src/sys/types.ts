@@ -480,12 +480,7 @@ export interface SysSettings {
 	theme: string;
 	"system-blur": boolean;
 	"dock-full": boolean;
-	fileAssociatedApps: {
-		text: string;
-		image: string;
-		video: string;
-		audio: string;
-	};
+	fileAssociatedApps: Record<string, string>;
 	location: string;
 	weather: {
 		unit: string;
@@ -674,9 +669,9 @@ export interface COM {
 	};
 	file: {
 		handler: {
-			openFile(path: string, type: string): void;
-			addHandler(app: string, ext: string): void;
-			removeHandler(ext: string): void;
+			openFile(path: string, type: string): void | Promise<void>;
+			addHandler(app: string, ext: string): boolean | Promise<boolean>;
+			removeHandler(ext: string): boolean | Promise<boolean>;
 		};
 		icons: {
 			get(ext: string): Promise<string>;

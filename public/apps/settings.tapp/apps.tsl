@@ -831,6 +831,7 @@
 						const icon = normalizeIcon(appConfig?.icon || appConfig?.wmArgs?.icon, configPath);
 						apps.push({
 							name,
+							configPath,
 							displayName: displayName || name,
 							icon,
 						});
@@ -1133,8 +1134,12 @@
 						await tb.file.handler.removeHandler(item.associationKey);
 						return true;
 					}
-					await tb.file.handler.addHandler(value, item.associationKey);
+					const selectedApp = modelAppForSelection(value);
+					await tb.file.handler.addHandler(selectedApp?.name || value, item.associationKey);
 					return true;
+				}
+				function modelAppForSelection(value) {
+					return defaultsModel.installedApps.find(app => app.name === value);
 				}
 				function wireDefaultsActions(root) {
 					const scope = root || document;

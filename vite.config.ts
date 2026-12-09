@@ -5,7 +5,8 @@ import { defineConfig } from "vite";
 import { viteStaticCopy } from "vite-plugin-static-copy";
 import { tfsPath } from "@terbiumos/tfs";
 import path from "node:path";
-import { Mrrowisp } from "mrrowisp";
+import { wispurr } from "wispurr";
+import { getWispConfig } from "./wisp.config.ts";
 
 config.config();
 
@@ -42,13 +43,11 @@ export default defineConfig({
 		}),
 		{
 			name: "vite-wisp-server",
-			configureServer(server) {
-				const wisp = new Mrrowisp({
-					port: 6001,
-				});
-
-				wisp.start();
+			async configureServer(server) {
+				const wisp = new wispurr(getWispConfig());
+				await wisp.start();
 				server.httpServer?.on("upgrade", (req, socket, head) => (req.url?.startsWith("/wisp") ? wisp.route(req, socket, head) : undefined));
+				server.httpServer?.on("close", () => void wisp.stop());
 			},
 		},
 	],

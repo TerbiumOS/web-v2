@@ -34,7 +34,7 @@ export default async function Bootstrap() {
 	}
 	consola.success("TerbiumOS bootstrapped successfully");
 	if (!(args.includes("--apps-only") || args.includes("--dev"))) {
-		TServer();
+		await TServer();
 	}
 }
 

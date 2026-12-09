@@ -428,7 +428,6 @@ export default async function Api() {
 				// @ts-expect-error
 				window.scramjetTb = scramjetHandler;
 				if (settings.wispServer === null) {
-					// @ts-expect-error
 					window.tb.libcurl.set_websocket(wispServerUrl);
 				} else {
 					window.tb.libcurl.set_websocket(settings.wispServer);
@@ -667,7 +666,6 @@ export default async function Api() {
 					const normalizedStart = normalizeZipPath(startPath);
 					await walk(startPath, normalizedStart === "" || normalizedStart === "." ? "" : normalizedStart);
 					const zipped = fflate.zipSync(files, { level: 1 });
-					// @ts-expect-error blobs work fine
 					const blob = new Blob([zipped], { type: "application/zip" });
 					const url = URL.createObjectURL(blob);
 					const a = document.createElement("a");
@@ -1391,7 +1389,7 @@ export default async function Api() {
 							const cloudData = await getinfo(null, null, "tbs");
 							const cloud = cloudData.settings?.[0];
 							if (cloud) {
-								const cloudApps = cloud.apps && !Array.isArray(cloud.apps) ? cloud.apps : {};
+								const cloudApps: { repos?: unknown; installed?: unknown } = cloud.apps && !Array.isArray(cloud.apps) ? cloud.apps : {};
 								const cloudRepos = Array.isArray(cloudApps.repos) ? cloudApps.repos : [];
 								const cloudInstalled = Array.isArray(cloudApps.installed) ? cloudApps.installed : [];
 								changedSections = [];
@@ -1724,28 +1722,90 @@ export default async function Api() {
 			handler: {
 				openFile: async (path: string, type: string) => {
 					const message = { type: "process", path: path };
+					const fileName = path.split("/").pop() || "";
+					const extension = fileName.includes(".") ? fileName.split(".").pop()!.toLowerCase() : "";
 					const settings = JSON.parse(await window.tb.fs.promises.readFile("/system/etc/terbium/settings.json", "utf8"));
 					const fApps = settings.fileAssociatedApps;
-					const customHandler = fApps?.[type];
+					const normalizedType = String(type || "").toLowerCase().replace(/^\./, "");
+					let fileExts: Record<string, string[]> = {};
+					try {
+						fileExts = JSON.parse(await window.tb.fs.promises.readFile("/apps/system/files.tapp/extensions.json", "utf8"));
+					} catch {
+						fileExts = {};
+					}
+					const lookupExtension = ["text", "image", "video", "audio", "pdf", "webpage", "media"].includes(normalizedType) ? extension : normalizedType;
+					const category = ["text", "image", "video", "audio", "pdf", "webpage"].includes(normalizedType)
+						? normalizedType
+						: fileExts.text?.includes(lookupExtension)
+							? "text"
+							: fileExts.image?.includes(lookupExtension)
+								? "image"
+								: fileExts.video?.includes(lookupExtension)
+									? "video"
+									: fileExts.audio?.includes(lookupExtension)
+										? "audio"
+										: fileExts.pdf?.includes(lookupExtension)
+											? "pdf"
+											: normalizedType;
+					const customHandler = fApps?.[lookupExtension] || fApps?.[category];
 					if (customHandler) {
 						try {
+							const builtinHandlers: Record<string, { title: string; src: string; icon: string; size: { width: number; height: number } }> = {
+								"text-editor": {
+									title: "Text Editor",
+									src: "/fs/apps/system/text editor.tapp/index.html",
+									icon: "/fs/apps/system/text editor.tapp/icon.svg",
+									size: { width: 460, height: 460 },
+								},
+								"media-viewer": {
+									title: "Media Viewer",
+									src: "/fs/apps/system/media viewer.tapp/index.html",
+									icon: "/fs/apps/system/media viewer.tapp/icon.svg",
+									size: { width: 1000, height: 650 },
+								},
+								browser: {
+									title: "Browser",
+									src: "/fs/apps/system/browser.tapp/index.html",
+									icon: "/fs/apps/system/browser.tapp/icon.svg",
+									size: { width: 1000, height: 700 },
+								},
+							};
+							const builtin = builtinHandlers[String(customHandler).trim().toLowerCase()];
+							if (builtin) {
+								createWindow({ ...builtin, message: JSON.stringify(message) });
+								return;
+							}
+							const anuraFileManager = String(customHandler).trim().toLowerCase() === "anura file manager";
+							if (anuraFileManager) {
+								throw new Error("Anura File Manager is not a supported per-file handler; use its own file-opening integrations.");
+							}
 							const installed = JSON.parse(await window.tb.fs.promises.readFile("/apps/installed.json", "utf8"));
-							let appInfo = installed.find((a: any) => a.name.toLowerCase() === customHandler.toLowerCase());
+							const normalizedHandler = String(customHandler).trim().toLowerCase();
+							let appInfo = installed.find((a: any) => String(a.name || "").toLowerCase() === normalizedHandler || String(a.name || "").toLowerCase() === `${normalizedHandler}.tapp`);
 							if (!appInfo) {
+								for (const entry of installed) {
+									if (!entry.config) continue;
 								try {
-									const altAppInfo = installed.find((a: any) => a.name.toLowerCase() === `${customHandler.toLowerCase()}.tapp`);
-									if (altAppInfo) {
-										appInfo = altAppInfo;
+									const candidate = JSON.parse(await window.tb.fs.promises.readFile(entry.config, "utf8"));
+									const configuredName = String(candidate.name || candidate.config?.name || "").trim().toLowerCase();
+									const configuredTitle = candidate.config?.title || candidate.title;
+									const displayName = String(typeof configuredTitle === "string" ? configuredTitle : configuredTitle?.text || "").trim().toLowerCase();
+									if (configuredName === normalizedHandler || displayName === normalizedHandler) {
+										appInfo = entry;
+										break;
 									}
 								} catch {
-									console.error(`App "${customHandler}" not found in installed apps`);
+									// Ignore unrelated or malformed app entries.
 								}
 							}
-							if (appInfo.user === "System") return;
+							}
+							if (!appInfo?.config) throw new Error(`No installed app matches file handler "${customHandler}"`);
 							const appConfigRaw = JSON.parse(await window.tb.fs.promises.readFile(appInfo.config, "utf8"));
-							let windowConfig;
-							if (appConfigRaw.wmArgs) {
-								windowConfig = { ...appConfigRaw.wmArgs };
+							// User apps use `.tbconfig.wmArgs`; system apps use the
+							// generated `index.json.config` shape.
+							const appConfig = appConfigRaw.wmArgs ? appConfigRaw.wmArgs : appConfigRaw.config?.wmArgs || appConfigRaw.config || appConfigRaw;
+							let windowConfig = { ...appConfig };
+							if (windowConfig) {
 								const configDir = appInfo.config.replace(/\/(\.tbconfig|index\.json)$/, "");
 								if (windowConfig.src && !windowConfig.src.startsWith("/")) {
 									windowConfig.src = `/fs/${configDir}/${windowConfig.src}`;
@@ -1760,9 +1820,11 @@ export default async function Api() {
 								message: JSON.stringify(message),
 							});
 							return;
-						} catch {}
+						} catch (error) {
+							console.error(`[FILE] Could not launch configured handler "${customHandler}":`, error);
+						}
 					}
-					switch (type) {
+					switch (category) {
 						case "text":
 							createWindow({
 								title: "Text Editor",
@@ -1798,6 +1860,7 @@ export default async function Api() {
 							});
 							break;
 						case "webpage":
+						case "html":
 							createWindow({
 								title: "Terbium Webview",
 								src: `/fs/${path}`,
@@ -1810,17 +1873,21 @@ export default async function Api() {
 								icon: "/apps/browser.tapp/icon.svg",
 							});
 							break;
+						default:
+							break;
 					}
 				},
 				addHandler: async (app: string, ext: string) => {
 					const settings: SysSettings = JSON.parse(await window.tb.fs.promises.readFile("/system/etc/terbium/settings.json", "utf8"));
-					(settings.fileAssociatedApps as Record<string, string>)[ext] = app;
+					const normalizedKey = String(ext || "").toLowerCase().replace(/^\./, "");
+					(settings.fileAssociatedApps as Record<string, string>)[normalizedKey] = app;
 					await window.tb.fs.promises.writeFile("/system/etc/terbium/settings.json", JSON.stringify(settings, null, 2), "utf8");
 					return true;
 				},
 				removeHandler: async (ext: string) => {
 					const settings: SysSettings = JSON.parse(await window.tb.fs.promises.readFile("/system/etc/terbium/settings.json", "utf8"));
-					delete (settings.fileAssociatedApps as Record<string, string>)[ext];
+					const normalizedKey = String(ext || "").toLowerCase().replace(/^\./, "");
+					delete (settings.fileAssociatedApps as Record<string, string>)[normalizedKey];
 					await window.tb.fs.promises.writeFile("/system/etc/terbium/settings.json", JSON.stringify(settings, null, 2), "utf8");
 					return true;
 				},

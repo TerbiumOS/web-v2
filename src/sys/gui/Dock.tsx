@@ -102,9 +102,22 @@ const Dock: FC<IDockProps> = ({ pinned }) => {
 
 	useEffect(() => {
 		const fetchData = async () => {
-			if (await dirExists("/system")) {
-				setSysApps(JSON.parse(await window.tb.fs.promises.readFile("/system/var/terbium/start.json", "utf8")).system_apps);
-				setPins(JSON.parse(await window.tb.fs.promises.readFile("/system/var/terbium/start.json", "utf8")).pinned_apps);
+			try {
+				if (!(await dirExists("/system"))) return;
+				const data = JSON.parse(await window.tb.fs.promises.readFile("/system/var/terbium/start.json", "utf8"));
+				setSysApps(Array.isArray(data.system_apps) ? data.system_apps.filter((app: any) => app && app.title) : []);
+				setPins(Array.isArray(data.pinned_apps) ? data.pinned_apps.filter((app: any) => app && app.title) : []);
+				if (!Array.isArray(data.pinned_apps) || !Array.isArray(data.system_apps)) {
+					await window.tb.fs.promises.writeFile(
+						"/system/var/terbium/start.json",
+						JSON.stringify({ ...data, system_apps: Array.isArray(data.system_apps) ? data.system_apps : [], pinned_apps: Array.isArray(data.pinned_apps) ? data.pinned_apps : [] }, null, 2),
+						"utf8",
+					);
+				}
+			} catch (error) {
+				console.error("[Dock] Could not load launcher items:", error);
+				setSysApps([]);
+				setPins([]);
 			}
 		};
 		fetchData();
@@ -113,6 +126,32 @@ const Dock: FC<IDockProps> = ({ pinned }) => {
 		}
 		window.addEventListener("updApps", fetchData);
 		return () => window.removeEventListener("updApps", fetchData);
+	}, []);
+
+	useEffect(() => {
+		const recoverLegacyAnuraFileManagerHandler = async () => {
+			try {
+				const path = "/system/etc/terbium/settings.json";
+				const settings = JSON.parse(await window.tb.fs.promises.readFile(path, "utf8"));
+				const handlers = settings.fileAssociatedApps || {};
+				let changed = false;
+				for (const [key, value] of Object.entries(handlers)) {
+					if (String(value).trim().toLowerCase() === "anura file manager") {
+						delete handlers[key];
+						changed = true;
+					}
+				}
+				if (changed) {
+					settings.fileAssociatedApps = handlers;
+					await window.tb.fs.promises.writeFile(path, JSON.stringify(settings, null, 2), "utf8");
+					console.warn("[Dock] Removed invalid Anura File Manager file association; use Anura's own file handler integration instead.");
+				}
+			} catch (error) {
+				console.warn("[Dock] Could not check for invalid file associations:", error);
+			}
+		};
+		window.addEventListener("tfsready", recoverLegacyAnuraFileManagerHandler);
+		return () => window.removeEventListener("tfsready", recoverLegacyAnuraFileManagerHandler);
 	}, []);
 
 	useEffect(() => {
@@ -133,10 +172,9 @@ const Dock: FC<IDockProps> = ({ pinned }) => {
 		};
 	}, []);
 
-	const filteredSysApps = systemApps.filter((item, index, self) => index === self.findIndex(t => t.title === item.title && t.icon === item.icon && t.src === item.src) && (!item.user || item.user === user.username));
+	const filteredSysApps = systemApps.filter((item, index, self) => item?.title && index === self.findIndex(t => t?.title === item.title && t?.icon === item.icon && t?.src === item.src) && (!item.user || item.user === user.username));
 
-	// @ts-expect-error
-	const filteredPins = pinned.filter((item, index, self) => index === self.findIndex(t => t.src === item.src && t.title === item.title && t.icon === item.icon));
+	const filteredPins = (Array.isArray(pinned) ? pinned : []).filter((item, index, self) => item?.title && index === self.findIndex(t => t?.src === item.src && t?.title === item.title && t?.icon === item.icon));
 
 	var openStart = (focusSearch?: boolean | null, close?: boolean) => {
 		if (close) {
@@ -808,12 +846,11 @@ const PinnedDockItem: FC<TDockItem> = ({ className, icon, title, src, onClick, o
 };
 
 export const StartItem: FC<TStartItem> = ({ icon, title, onClick, inPins, className, src, proxy, size, snapable }) => {
-	// @ts-expect-error
-	const chars = typeof title === "string" ? title.split("") : title?.text.split("");
+	const titleText = typeof title === "string" ? title : title && typeof title === "object" ? String((title as { text?: unknown }).text || "") : "";
+	const chars = titleText.split("");
 	const [resolvedIcon, setResolvedIcon] = useState<string | boolean | undefined>(false);
 	let sysapps = [{ title: { text: "Terminal" } }, { title: "Files" }, { title: { text: "Settings" } }, { title: { text: "App Store" } }, { title: "Browser" }, { title: "Calculator" }, { title: "Feedback" }, { title: "About" }, { title: "Text Editor" }, { title: "Task Manager" }, { title: "Anura File Manager" }];
-	// @ts-expect-error
-	const isSystemApp = sysapps.map(app => (typeof app.title === "string" ? app.title : app.title.text)).includes(typeof title === "string" ? title : title?.text);
+	const isSystemApp = sysapps.map(app => (typeof app.title === "string" ? app.title : app.title.text)).includes(titleText);
 
 	useEffect(() => {
 		const checkIcon = async (icon: string | ReactNode | null) => {
@@ -927,7 +964,7 @@ export const StartItem: FC<TStartItem> = ({ icon, title, onClick, inPins, classN
 											installedApps = installedApps.filter((app: any) => app.title === title);
 											await window.tb.fs.promises.writeFile(`/apps/installed.json`, JSON.stringify(installedApps));
 											await window.tb.sh.promises.rm(appPath, { recursive: true });
-											await window.tb.launcher.removeApp(chars);
+										await window.tb.launcher.removeApp(titleText);
 											window.dispatchEvent(new Event("updApps"));
 										},
 									},
@@ -1056,7 +1093,7 @@ export const StartItem: FC<TStartItem> = ({ icon, title, onClick, inPins, classN
 											installedApps = installedApps.filter((app: any) => app.title === title);
 											await window.tb.fs.promises.writeFile(`/apps/installed.json`, JSON.stringify(installedApps));
 											await window.tb.sh.promises.rm(appPath, { recursive: true });
-											await window.tb.launcher.removeApp(chars);
+					await window.tb.launcher.removeApp(titleText);
 											window.dispatchEvent(new Event("updApps"));
 										},
 									},

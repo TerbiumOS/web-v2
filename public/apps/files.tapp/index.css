@@ -10,10 +10,10 @@
 	--card-bg: rgba(255, 255, 255, 0.03);
 	--chip-bg: rgba(255, 255, 255, 0.16);
 	--chip-bg-hover: rgba(255, 255, 255, 0.24);
-	--item-bg: rgba(255, 255, 255, 0.08);
-	--item-bg-hover: rgba(255, 255, 255, 0.16);
-	--item-bg-selected: rgba(120, 170, 255, 0.32);
-	--item-edge-selected: rgba(160, 200, 255, 0.55);
+	--item-bg: rgba(255, 255, 255, 0.18);
+	--item-bg-hover: rgba(255, 255, 255, 0.24);
+	--item-bg-selected: rgba(75, 143, 75, 0.42);
+	--item-edge-selected: rgba(123, 225, 112, 0.62);
 	--panel-bg: rgba(0, 0, 0, 0.14);
 	--panel-edge: rgba(255, 255, 255, 0.08);
 	--text: rgba(255, 255, 255, 0.92);
@@ -776,7 +776,7 @@ body {
 .marquee {
 	position: absolute;
 	border: 1px solid var(--item-edge-selected);
-	background: rgba(120, 170, 255, 0.16);
+	background: rgba(75, 143, 75, 0.2);
 	pointer-events: none;
 	z-index: 5;
 	border-radius: 2px;

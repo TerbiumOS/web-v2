@@ -17,6 +17,12 @@ export async function loadFileHandlers() {
 	return handlersCache;
 }
 
+export function invalidateFileHandlers() {
+	handlersCache = null;
+}
+
+const declinedDefaultPrompts = new Set();
+
 function normalizeHandlerAppName(value) {
 	return String(value || "")
 		.trim()
@@ -63,11 +69,6 @@ export async function openFile(path, opts = {}) {
 	const extensions = await loadExtensions();
 	const handlers = await loadFileHandlers();
 
-	if (handlers[ext]) {
-		tb.file.handler.openFile(path, ext);
-		return;
-	}
-
 	if (ext === "tapp.zip") {
 		await installTappZip(path);
 		return;
@@ -92,9 +93,13 @@ export async function openFile(path, opts = {}) {
 		return;
 	}
 
-	const cat = categoryForExt(ext, extensions);
-	if (cat) {
-		tb.file.handler.openFile(path, cat);
+	const category = categoryForExt(ext, extensions);
+	if (handlers[ext] || (category && handlers[category])) {
+		await tb.file.handler.openFile(path, ext);
+		return;
+	}
+	if (category) {
+		await tb.file.handler.openFile(path, category);
 		return;
 	}
 
@@ -106,31 +111,62 @@ export async function showOpenWithDialog(path, extensions, handlers) {
 	const hndlrs = handlers || (await loadFileHandlers());
 	const hands = buildOpenWithHandlerOptions(hndlrs);
 	const name = path.split("/").pop();
+	const ext = getExt(name);
+	const rememberDefault = async appName => {
+		const promptKey = `terbium-handler-default-prompt:${ext}`;
+		if (localStorage.getItem(promptKey) === "declined" || declinedDefaultPrompts.has(ext)) return;
+		let answered = false;
+		await tb.dialog.Permissions({
+			title: "Set default application",
+			message: `Use ${appName} as the default application for .${ext} files?`,
+			onOk: async () => {
+				answered = true;
+				await tb.file.handler.addHandler(appName, ext);
+				invalidateFileHandlers();
+			},
+			onCancel: () => {
+				answered = true;
+				declinedDefaultPrompts.add(ext);
+				localStorage.setItem(promptKey, "declined");
+			},
+		});
+		// Permissions dialogs can be dismissed by clicking outside as well.
+		// Treat any non-confirmation as a decline to avoid repeatedly prompting.
+		if (!answered) {
+			declinedDefaultPrompts.add(ext);
+			localStorage.setItem(promptKey, "declined");
+		}
+	};
 	await tb.dialog.Select({
 		title: `Select an application to open: ${name}`,
 		options: [{ text: "Text Editor", value: "text" }, { text: "Media Viewer", value: "media" }, { text: "Webview", value: "webview" }, ...hands, { text: "Other", value: "other" }],
 		onOk: async val => {
 			switch (val) {
 				case "text":
-					tb.file.handler.openFile(path, "text");
+					tb.file.handler.openFile(path, ext);
+					await rememberDefault("text-editor");
 					break;
 				case "media": {
 					const ext = getExt(name);
 					const cat = categoryForExt(ext, exts) || "image";
-					tb.file.handler.openFile(path, cat);
+					tb.file.handler.openFile(path, ext);
+					await rememberDefault("media-viewer");
 					break;
 				}
 				case "webview":
-					tb.file.handler.openFile(path, "webpage");
+					tb.file.handler.openFile(path, ext);
+					await rememberDefault("browser");
 					break;
 				case "other":
 					tb.dialog.DirectoryBrowser({
 						title: "Select an application",
 						filter: ".tapp",
-						onOk: async appPath => {
-							try {
-								const app = JSON.parse(await tb.fs.promises.readFile(`${appPath}/.tbconfig`, "utf8"));
-								tb.window.create({ ...app.wmArgs, message: { type: "process", path } });
+							onOk: async appPath => {
+								try {
+									const app = JSON.parse(await tb.fs.promises.readFile(`${appPath}/.tbconfig`, "utf8"));
+									tb.window.create({ ...app.wmArgs, message: { type: "process", path } });
+									const appName = typeof app.title === "string" ? app.title : app.title?.text || app.name || appPath.split("/").pop();
+									await rememberDefault(appName);
 							} catch (e) {
 								console.error(e);
 							}
@@ -139,7 +175,11 @@ export async function showOpenWithDialog(path, extensions, handlers) {
 					break;
 				default:
 					if (hands.length === 0) tb.file.handler.openFile(path, "text");
-					else tb.file.handler.openFile(path, String(val || "").toLowerCase());
+					else {
+						const selected = hands.find(option => option.value === val);
+								tb.file.handler.openFile(path, ext);
+						if (selected) await rememberDefault(selected.text);
+					}
 					break;
 			}
 		},

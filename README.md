@@ -11,7 +11,7 @@
 - [TFS](https://github.com/terbiumos/tfs)
 - [Fflate](https://github.com/101arrowz/fflate/)
 - [Scramjet](https://github.com/mercuryworkshop/scramjet)
-- [mrrowisp](https://github.com/soap-phia/mrrowisp)
+- [wispurr](https://github.com/sylvieisnton/wispurr)
 
 ## <span style="color: #32ae62;">Features</span>
 

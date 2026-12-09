@@ -37,11 +37,11 @@
 		"isomorphic-git": "^1.45.3",
 		"libcurl.js": "^0.7.5",
 		"modern-screenshot": "^4.7.0",
-		"mrrowisp": "^3.1.6",
 		"path-browserify": "^1.0.1",
 		"react": "^19.3.1",
 		"react-dom": "^19.3.1",
 		"react-easy-crop": "^6.2.5",
+		"wispurr": "4.2.3",
 		"zustand": "5.1.0"
 	},
 	"devDependencies": {

@@ -29,32 +29,34 @@ const SearchMenu: FC<SearchProps> = ({ className }) => {
 
 	useEffect(() => {
 		const getRecentApps = async () => {
-			const recentApps = JSON.parse(await window.tb.fs.promises.readFile("/system/var/terbium/recent.json"));
-			const recentAppsList = recentApps.map((app: any) => {
-				return app;
-			});
-			setRecentApps(recentAppsList);
-			searchRefRef.current!.focus();
+			try {
+				const recentApps = JSON.parse(await window.tb.fs.promises.readFile("/system/var/terbium/recent.json", "utf8"));
+				const recentAppsList = Array.isArray(recentApps) ? recentApps.filter((app: any) => app && app.title) : [];
+				setRecentApps(recentAppsList);
+				searchRefRef.current?.focus();
+			} catch (error) {
+				console.warn("[Search] Could not load recent apps:", error);
+				setRecentApps([]);
+			}
 		};
-		searchMenuStore.open ? getRecentApps() : null;
+		if (searchMenuStore.open) void getRecentApps();
 		if (!searchMenuStore.open) {
-			searchRefRef.current!.value = "";
+			if (searchRefRef.current) searchRefRef.current.value = "";
 			setNoResults(false);
 			setSearchMatch(false);
 			setSearchActive(false);
 			setSearchHasText(false);
 			setResultOpen(false);
 			setTimeout(() => {
-				recentAppsRef.current!.classList.add("col-span-2");
-				containerRef.current!.classList.remove("grid-cols-2");
-				containerRef.current!.classList.add("grid-cols-1");
+				recentAppsRef.current?.classList.add("col-span-2");
+				containerRef.current?.classList.remove("grid-cols-2");
+				containerRef.current?.classList.add("grid-cols-1");
 			}, 200);
 			setTimeout(() => {
-				resultRef.current!.classList.add("absolute");
+				resultRef.current?.classList.add("absolute");
 			}, 300);
 			setResults([]);
 		}
-		getRecentApps();
 	}, [searchMenuStore]);
 
 	useEffect(() => {
