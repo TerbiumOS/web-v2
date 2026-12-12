@@ -9,7 +9,7 @@ import { version } from "./package.json";
 import { wispurr } from "wispurr";
 import { getWispConfig } from "./wisp.config";
 
-export async function TServer() {
+export async function TServer(args: string[]) {
 	config.config();
 	const __filename = fileURLToPath(import.meta.url);
 	const __dirname = path.dirname(__filename);
@@ -44,14 +44,23 @@ export async function TServer() {
 		}),
 	);
 
-	const wisp = new wispurr({ ...getWispConfig(), port: wispPort });
-	await wisp.start(2);
+	let wisp: wispurr;
+	if (!args.includes("--no-wisp")) {
+		wisp = new wispurr({ ...getWispConfig(), port: wispPort });
+		await wisp.start(2);
+	} else {
+		console.log("The built in wisp server has been disabled. If you want to use wisp, remove the --no-wisp flag.");
+	}
 
 	const server = createServer(nodeHandler);
 
 	server.on("upgrade", (req: IncomingMessage, socket: any, head: Buffer) => {
 		if (req.url?.endsWith("/wisp/")) {
-			wisp.route(req as any, socket as any, head as any);
+			if (!args.includes("--no-wisp")) {
+				wisp.route(req as any, socket as any, head as any);
+			} else {
+				socket.destroy();
+			}
 		} else {
 			socket.destroy();
 		}
@@ -114,7 +123,9 @@ export async function TServer() {
 
 	process.on("SIGINT", () => {
 		console.log("\x1b[0m");
-		void wisp.stop();
+		if (wisp) {
+			void wisp.stop();
+		}
 		process.exit();
 	});
 }

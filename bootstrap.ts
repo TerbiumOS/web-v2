@@ -13,8 +13,6 @@ consola.info("Bootstrapping TerbiumOS [v" + version + "]");
 dotenv.config();
 
 const LITE_APPS = new Set(["About", "Calculator", "Feedback", "Files", "Settings", "Task Manager", "Terminal", "Text Editor"]);
-const FRACITAL_URL = "https://github.com/TerbiumOS/vendored-assets/raw/refs/heads/main/apps/fracital.zip";
-const TBROWSE_URL = "https://github.com/TerbiumOS/vendored-assets/raw/refs/heads/main/apps/tbrowse.zip";
 
 export default async function Bootstrap() {
 	const args = process.argv;
@@ -34,7 +32,7 @@ export default async function Bootstrap() {
 	}
 	consola.success("TerbiumOS bootstrapped successfully");
 	if (!(args.includes("--apps-only") || args.includes("--dev"))) {
-		await TServer();
+		await TServer(args);
 	}
 }
 
