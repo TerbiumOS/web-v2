@@ -1,5 +1,6 @@
 import { LibCurl, type NovaHTTPSession } from "@nightnetwork/nova";
 import initNova from "@nightnetwork/nova";
+import { version } from "../../package.json";
 
 type NovaLike = InstanceType<typeof LibCurl>;
 
@@ -20,6 +21,7 @@ class NovaFacade {
 	private async initialize() {
 		await initNova();
 		this.instance = new LibCurl();
+		this.instance.setopt("user-agent", `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/165.0.0 Safari/537.36 Terbium-Browser/${version}`);
 		if (this.websocket) this.instance.set_websocket(this.websocket);
 		this.onload?.();
 	}
