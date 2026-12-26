@@ -1,4 +1,4 @@
-import type { HostBinary, HostBinaryContext, HostBinaryResult } from "@nightnetwork/dusk";
+import type { HostBinaryContext, HostBinaryResult, StreamingHostBinary, StreamingHostBinaryContext } from "@nightnetwork/dusk";
 import { Buffer as BrowserBuffer } from "buffer/";
 import git, { type GitAuth, type GitHttpRequest, type GitHttpResponse } from "isomorphic-git";
 
@@ -197,17 +197,18 @@ const errorMessage = (error: unknown): string => {
 	return parts.join(" ") || Object.prototype.toString.call(error);
 };
 
-const run = async ({ args, cwd, env }: HostBinaryContext): Promise<HostBinaryResult> => {
+const run = async ({ args, cwd, env }: HostBinaryContext, write: (text: string) => void): Promise<HostBinaryResult> => {
 	const runtime = api();
 	const command = args[0] ?? "help";
 	const rest = args.slice(1);
 	const home = homePath({ args, cwd, env });
 	const workdir = resolvePath(cwd, "/", home);
-	const messages: string[] = [];
 	const message = (text: string): void => {
-		messages.push(text);
+		write(`${text}\n`);
 	};
-	const outputWithMessages = (status: number, stdout = ""): HostBinaryResult => ({ status, stdout: `${messages.length ? `${messages.join("\n")}\n` : ""}${stdout}` });
+	const progress = (text: string): void => {
+		write(text);
+	};
 	try {
 		if (command === "--version" || command === "version") return output(0, `git version ${git.version()}\n`);
 		if (command === "--help" || command === "-h" || command === "help") return output(0, HELP);
@@ -231,12 +232,12 @@ const run = async ({ args, cwd, env }: HostBinaryContext): Promise<HostBinaryRes
 				singleBranch: true,
 				depth: 1,
 				onAuth: auth,
-				onMessage: message,
+				onMessage: progress,
 			});
 			const username = await runtime.user.username();
 			await git.setConfig({ ...repoOptions(runtime, target), path: "user.name", value: username });
 			await git.setConfig({ ...repoOptions(runtime, target), path: "user.email", value: `${username}@terbiumon.top` });
-			return outputWithMessages(0, `Cloned ${url} into ${target}\n`);
+			return output(0, `Cloned ${url} into ${target}\n`);
 		}
 		if (command === "init") {
 			const target = resolvePath(rest[0] ?? ".", workdir, home);
@@ -291,7 +292,7 @@ const run = async ({ args, cwd, env }: HostBinaryContext): Promise<HostBinaryRes
 		if (command === "checkout" || command === "switch") {
 			const branch = requireArg(rest[0], "git checkout <branch>");
 			const target = resolvePath(rest[1] ?? ".", workdir, home);
-			await git.checkout({ ...repoOptions(runtime, target), ref: branch, onMessage: message });
+			await git.checkout({ ...repoOptions(runtime, target), ref: branch, onMessage: progress });
 			return output(0, `Switched to branch '${branch}'\n`);
 		}
 		if (command === "fetch") {
@@ -299,7 +300,7 @@ const run = async ({ args, cwd, env }: HostBinaryContext): Promise<HostBinaryRes
 			const target = resolvePath(rest.find(value => value.startsWith("/")) ?? ".", workdir, home);
 			const url = await git.getConfig({ ...repoOptions(runtime, target), path: `remote.${remote}.url` });
 			if (!url) throw new Error(`'${remote}' does not appear to be a git repository`);
-			await git.fetch({ ...repoOptions(runtime, target), http: httpAdapter(runtime), remote, onAuth: authCallback(runtime), onMessage: message, tags: rest.includes("--tags") });
+			await git.fetch({ ...repoOptions(runtime, target), http: httpAdapter(runtime), remote, onAuth: authCallback(runtime), onMessage: progress, tags: rest.includes("--tags") });
 			return output(0, `Fetch successful from ${remote} (${url})\n`);
 		}
 		if (command === "pull") {
@@ -314,7 +315,7 @@ const run = async ({ args, cwd, env }: HostBinaryContext): Promise<HostBinaryRes
 				...(branch ? { ref: branch } : {}),
 				author: { name: username, email: `${username}@terbiumon.top` },
 				onAuth: authCallback(runtime),
-				onMessage: message,
+				onMessage: progress,
 			});
 			return output(0, result.alreadyUpToDate ? "Already up to date.\n" : "Pull successful.\n");
 		}
@@ -328,7 +329,7 @@ const run = async ({ args, cwd, env }: HostBinaryContext): Promise<HostBinaryRes
 				remote,
 				...(branch ? { ref: branch } : {}),
 				onAuth: authCallback(runtime),
-				onMessage: message,
+				onMessage: progress,
 			});
 			return output(0, result.ok ? `Pushed to ${remote}.\n` : `Push to ${remote} completed with errors.\n`);
 		}
@@ -345,11 +346,28 @@ const run = async ({ args, cwd, env }: HostBinaryContext): Promise<HostBinaryRes
 	} catch (error) {
 		return {
 			status: 1,
-			stdout: messages.length ? `${messages.join("\n")}\n` : undefined,
 			stderr: `fatal: ${errorMessage(error)}\n`,
 		};
 	}
 };
 
-export const gitBinary: HostBinary = run;
+export const gitBinary: StreamingHostBinary = (context: StreamingHostBinaryContext) => {
+	const encoder = new TextEncoder();
+	let stop!: (status: number) => void;
+	const stopped = new Promise<number>((resolve) => {
+		stop = resolve;
+	});
+	let queue: Promise<void> = Promise.resolve();
+	const write = (text: string): void => {
+		queue = queue.then(() => context.stderr(encoder.encode(text)));
+	};
+	const work = (async (): Promise<number> => {
+		const result = await run({ args: context.args, cwd: context.cwd, env: context.env }, write);
+		await queue;
+		if (result.stdout) await context.stdout(encoder.encode(result.stdout));
+		if (result.stderr) await context.stderr(encoder.encode(result.stderr));
+		return result.status ?? 0;
+	})();
+	return { exit: Promise.race([work, stopped]), kill: () => stop(130) };
+};
 export default gitBinary;

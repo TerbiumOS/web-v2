@@ -55,7 +55,7 @@ export async function initializeDusk(): Promise<BootReplResult> {
 		serverRegistry = new ServerRegistry(duskInstance.processManager);
 		duskInstance.processManager.registerHostBinary("/bin/sysfetch", sysfetch);
 		duskInstance.processManager.registerHostBinary("/bin/pkg", pkg);
-		duskInstance.processManager.registerHostBinary("/bin/git", gitBinary);
+		duskInstance.processManager.registerStreamingHostBinary("/bin/git", gitBinary);
 		duskInstance.processManager.registerHostBinary("/bin/ping", ping);
 		duskInstance.processManager.registerHostBinary("/bin/pkill", pkill);
 		duskInstance.processManager.registerHostBinary("/bin/kill", killBinary);
