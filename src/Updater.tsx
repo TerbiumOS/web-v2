@@ -235,6 +235,9 @@ export default function Updater() {
 			for (const item of paths) {
 				processedEntries += 1;
 				const itemText = item.toString();
+				if (item.startsWith("browser.tapp/") && item !== "browser.tapp/index.json") {
+					continue;
+				}
 				statusref.current!.innerText = `Checking ${itemText}...`;
 				setProgress(20 + Math.floor((processedEntries / paths.length) * 55));
 				const isDir = item.toString().endsWith("/");
