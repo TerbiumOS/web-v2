@@ -21,7 +21,20 @@ export function invalidateFileHandlers() {
 	handlersCache = null;
 }
 
-const declinedDefaultPrompts = new Set();
+const SETTINGS_PATH = "/system/etc/terbium/settings.json";
+
+async function loadDeclinedDefaultPrompts() {
+	const settings = (await readJSON(SETTINGS_PATH)) || {};
+	return Array.isArray(settings.declinedDefaultPrompts) ? settings.declinedDefaultPrompts : [];
+}
+
+async function declineDefaultPrompt(ext) {
+	const settings = (await readJSON(SETTINGS_PATH)) || {};
+	const declined = new Set(Array.isArray(settings.declinedDefaultPrompts) ? settings.declinedDefaultPrompts : []);
+	declined.add(ext);
+	settings.declinedDefaultPrompts = [...declined];
+	await tb.fs.promises.writeFile(SETTINGS_PATH, JSON.stringify(settings, null, 2), "utf8");
+}
 
 function normalizeHandlerAppName(value) {
 	return String(value || "")
@@ -113,8 +126,7 @@ export async function showOpenWithDialog(path, extensions, handlers) {
 	const name = path.split("/").pop();
 	const ext = getExt(name);
 	const rememberDefault = async appName => {
-		const promptKey = `terbium-handler-default-prompt:${ext}`;
-		if (localStorage.getItem(promptKey) === "declined" || declinedDefaultPrompts.has(ext)) return;
+		if ((await loadDeclinedDefaultPrompts()).includes(ext)) return;
 		let answered = false;
 		await tb.dialog.Permissions({
 			title: "Set default application",
@@ -123,19 +135,21 @@ export async function showOpenWithDialog(path, extensions, handlers) {
 				answered = true;
 				await tb.file.handler.addHandler(appName, ext);
 				invalidateFileHandlers();
+				setTimeout(() => {
+					tb.file.handler.openFile(path, ext);
+				}, 125)
 			},
-			onCancel: () => {
+			onCancel: async () => {
 				answered = true;
-				declinedDefaultPrompts.add(ext);
-				localStorage.setItem(promptKey, "declined");
+				await declineDefaultPrompt(ext);
+				setTimeout(() => {
+					tb.file.handler.openFile(path, ext);
+				}, 125)
 			},
 		});
 		// Permissions dialogs can be dismissed by clicking outside as well.
 		// Treat any non-confirmation as a decline to avoid repeatedly prompting.
-		if (!answered) {
-			declinedDefaultPrompts.add(ext);
-			localStorage.setItem(promptKey, "declined");
-		}
+		if (!answered) await declineDefaultPrompt(ext);
 	};
 	await tb.dialog.Select({
 		title: `Select an application to open: ${name}`,
@@ -177,8 +191,10 @@ export async function showOpenWithDialog(path, extensions, handlers) {
 					if (hands.length === 0) tb.file.handler.openFile(path, "text");
 					else {
 						const selected = hands.find(option => option.value === val);
-								tb.file.handler.openFile(path, ext);
-						if (selected) await rememberDefault(selected.text);
+						if (selected) {
+							await tb.system.openApp(selected.text, { message: { type: "process", path } });
+							await rememberDefault(selected.text);
+						}
 					}
 					break;
 			}
