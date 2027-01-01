@@ -755,11 +755,7 @@ export default function Setup() {
 				console.warn("[Setup] Unable to parse synced Terbium Cloud settings:", error);
 			}
 		}
-		const opts = Array.isArray(parsedSettings)
-			? parsedSettings
-			: parsedSettings && typeof parsedSettings === "object"
-				? [parsedSettings]
-				: [];
+		const opts = Array.isArray(parsedSettings) ? parsedSettings : parsedSettings && typeof parsedSettings === "object" ? [parsedSettings] : [];
 		type OptionItem = { id: string; label: string; raw: any };
 		const isb64 = (v: any) => {
 			if (!v || typeof v !== "string") return false;

@@ -2,31 +2,31 @@
 
 ## Supported Terbium Versions
 
-| Version | Supported |
-| ------- | --------- |
-| 2.0.0-beta | ❌ |
-| 2.0.0-beta2 | ❌ |
-| 2.0.0-beta3 | ❌ |
-| 2.1.x | ❌ |
-| 2.2.x | ❌ |
-| 2.3.x | ✅ |
-| 2.4.x | ✅ |
+| Version     | Supported |
+| ----------- | --------- |
+| 2.0.0-beta  | ❌        |
+| 2.0.0-beta2 | ❌        |
+| 2.0.0-beta3 | ❌        |
+| 2.1.x       | ❌        |
+| 2.2.x       | ❌        |
+| 2.3.x       | ✅        |
+| 2.4.x       | ✅        |
 
 If your current version of terbium is unsupported, please do not make GitHub Issues regarding that specific version. Please update to a newer version.
 
 ### Supported Liquor Versions
 
-| Version | Supported |
-| ------- | --------- |
-| 2.1.0 (stable) | ❌ |
-| 2.1.1 (stable) | ✅ |
+| Version        | Supported |
+| -------------- | --------- |
+| 2.1.0 (stable) | ❌        |
+| 2.1.1 (stable) | ✅        |
 
 ### Supported Lemonade Versions
 
-| Version | Supported |
-| ------- | --------- |
-| 1.0.0 (stable) | ❌ |
-| 1.1.0 (stable) | ✅ |
+| Version        | Supported |
+| -------------- | --------- |
+| 1.0.0 (stable) | ❌        |
+| 1.1.0 (stable) | ✅        |
 
 ## Reporting a Vulnerability
 

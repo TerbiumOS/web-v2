@@ -108,11 +108,7 @@ const Dock: FC<IDockProps> = ({ pinned }) => {
 				setSysApps(Array.isArray(data.system_apps) ? data.system_apps.filter((app: any) => app && app.title) : []);
 				setPins(Array.isArray(data.pinned_apps) ? data.pinned_apps.filter((app: any) => app && app.title) : []);
 				if (!Array.isArray(data.pinned_apps) || !Array.isArray(data.system_apps)) {
-					await window.tb.fs.promises.writeFile(
-						"/system/var/terbium/start.json",
-						JSON.stringify({ ...data, system_apps: Array.isArray(data.system_apps) ? data.system_apps : [], pinned_apps: Array.isArray(data.pinned_apps) ? data.pinned_apps : [] }, null, 2),
-						"utf8",
-					);
+					await window.tb.fs.promises.writeFile("/system/var/terbium/start.json", JSON.stringify({ ...data, system_apps: Array.isArray(data.system_apps) ? data.system_apps : [], pinned_apps: Array.isArray(data.pinned_apps) ? data.pinned_apps : [] }, null, 2), "utf8");
 				}
 			} catch (error) {
 				console.error("[Dock] Could not load launcher items:", error);
@@ -964,7 +960,7 @@ export const StartItem: FC<TStartItem> = ({ icon, title, onClick, inPins, classN
 											installedApps = installedApps.filter((app: any) => app.title === title);
 											await window.tb.fs.promises.writeFile(`/apps/installed.json`, JSON.stringify(installedApps));
 											await window.tb.sh.promises.rm(appPath, { recursive: true });
-										await window.tb.launcher.removeApp(titleText);
+											await window.tb.launcher.removeApp(titleText);
 											window.dispatchEvent(new Event("updApps"));
 										},
 									},
@@ -1093,7 +1089,7 @@ export const StartItem: FC<TStartItem> = ({ icon, title, onClick, inPins, classN
 											installedApps = installedApps.filter((app: any) => app.title === title);
 											await window.tb.fs.promises.writeFile(`/apps/installed.json`, JSON.stringify(installedApps));
 											await window.tb.sh.promises.rm(appPath, { recursive: true });
-					await window.tb.launcher.removeApp(titleText);
+											await window.tb.launcher.removeApp(titleText);
 											window.dispatchEvent(new Event("updApps"));
 										},
 									},

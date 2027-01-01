@@ -103,7 +103,11 @@ class NovaFacade {
 			onerror: ((event: Event) => void) | null = null;
 			onmessage: ((event: MessageEvent) => void) | null = null;
 			private socket: WebSocket | null = null;
-			constructor(private readonly url: string, private readonly protocols?: string[], private readonly options?: any) {
+			constructor(
+				private readonly url: string,
+				private readonly protocols?: string[],
+				private readonly options?: any,
+			) {
 				void facade.readyPromise().then(() => {
 					this.socket = new facade.instance!.WebSocket(this.url, this.protocols, this.options);
 					this.socket.binaryType = this.binaryType;

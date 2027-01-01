@@ -6,4 +6,4 @@ Please see our comprehensive contribution guide at:
 
 ---
 
-*This file is a redirect. All contribution documentation is maintained in [docs/contributions.md](docs/contributions.md).*
+_This file is a redirect. All contribution documentation is maintained in [docs/contributions.md](docs/contributions.md)._

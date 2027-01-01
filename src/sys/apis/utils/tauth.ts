@@ -106,14 +106,14 @@ export async function getinfo(user?: string | null, pass?: string | null, settin
 					if (sr !== null && !sr.error) {
 						if (window.tb.notification) {
 							window.tb.notification.Toast({
-							message: "Your session is out of date. Click OK to sign in to Terbium Cloud again",
-							application: "System",
-							iconSrc: "/fs/apps/system/about.tapp/icon.svg",
-							onOk: async () => {
-								await window.tb.tauth.reauth();
-							},
-							time: 6000,
-						});
+								message: "Your session is out of date. Click OK to sign in to Terbium Cloud again",
+								application: "System",
+								iconSrc: "/fs/apps/system/about.tapp/icon.svg",
+								onOk: async () => {
+									await window.tb.tauth.reauth();
+								},
+								time: 6000,
+							});
 						}
 						return null;
 					}

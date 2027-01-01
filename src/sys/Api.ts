@@ -1217,113 +1217,113 @@ export default async function Api() {
 						await window.tb.fs.promises.writeFile(`/home/${info.username}/settings.json`, JSON.stringify(data.settings[0].settings, null, 2), "utf8");
 						await window.tb.fs.promises.writeFile(`/apps/user/${info.username}/files/davs.json`, JSON.stringify(data.settings[0].davs, null, 2), "utf8");
 						await window.tb.fs.promises.writeFile(`/apps/user/${info.username}/app store/repos.json`, JSON.stringify(data.settings[0].apps.repos || [], null, 2), "utf8");
-					if (data.settings[0].apps.installed && Array.isArray(data.settings[0].apps.installed)) {
-						const cloudAppUrls = data.settings[0].apps.installed;
-						console.log("[TAUTH] Cloud app URLs:", cloudAppUrls);
-						const installedApps = JSON.parse(await window.tb.fs.promises.readFile("/apps/installed.json", "utf8"));
-						const installedUrls: string[] = [];
-						for (const app of installedApps) {
-							try {
-								const config = JSON.parse(await window.tb.fs.promises.readFile(app.config, "utf8"));
-								if (config["pkg-download"]) {
-									installedUrls.push(config["pkg-download"]);
-								} else if (config["anura-pkg"]) {
-									installedUrls.push(config["anura-pkg"]);
+						if (data.settings[0].apps.installed && Array.isArray(data.settings[0].apps.installed)) {
+							const cloudAppUrls = data.settings[0].apps.installed;
+							console.log("[TAUTH] Cloud app URLs:", cloudAppUrls);
+							const installedApps = JSON.parse(await window.tb.fs.promises.readFile("/apps/installed.json", "utf8"));
+							const installedUrls: string[] = [];
+							for (const app of installedApps) {
+								try {
+									const config = JSON.parse(await window.tb.fs.promises.readFile(app.config, "utf8"));
+									if (config["pkg-download"]) {
+										installedUrls.push(config["pkg-download"]);
+									} else if (config["anura-pkg"]) {
+										installedUrls.push(config["anura-pkg"]);
+									}
+								} catch (err) {
+									console.error(err);
 								}
-							} catch (err) {
-								console.error(err);
+							}
+							const appsToInstall = cloudAppUrls.filter((url: string) => !installedUrls.includes(url));
+							if (appsToInstall.length > 0) {
+								console.log("[TAUTH] Installing missing apps from cloud:", appsToInstall);
+								await window.tb.notification.Installing(
+									{
+										message: `Syncing ${appsToInstall.length} app${appsToInstall.length > 1 ? "s" : ""} from Terbium Cloud`,
+										application: "System",
+										iconSrc: "/fs/apps/system/about.tapp/icon.svg",
+									},
+									async () => {
+										for (const appUrl of appsToInstall) {
+											try {
+												const fileName = appUrl.split("/").pop() || "app.zip";
+												const appName = fileName.replace(/\.(zip|tapp)$/, "");
+												await window.tb.system.download(appUrl, `/apps/system/${appName}.zip`);
+												const response = await fetch(`/fs/apps/system/${appName}.zip`);
+												const zipFileContent = await response.arrayBuffer();
+												const targetDir = `/apps/system/${appName}.tapp/`;
+												// @ts-expect-error
+												await window.tb.fs.promises.mkdir(targetDir, { recursive: true });
+												const compressedFiles = window.tb.fflate.unzipSync(new Uint8Array(zipFileContent));
+												for (const [relativePath, content] of Object.entries(compressedFiles)) {
+													const fullPath = `${targetDir}${relativePath}`;
+													if (!relativePath.endsWith("/")) {
+														const pathParts = fullPath.split("/");
+														let currentPath = "";
+														for (let i = 0; i < pathParts.length - 1; i++) {
+															currentPath += `${pathParts[i]}/`;
+															try {
+																await window.tb.fs.promises.mkdir(currentPath);
+															} catch {}
+														}
+														await window.tb.fs.promises.writeFile(fullPath, window.tb.buffer.from(content));
+													}
+												}
+												await window.tb.fs.promises.unlink(`/apps/system/${appName}.zip`);
+												const appData = JSON.parse(await window.tb.fs.promises.readFile(`${targetDir}.tbconfig`, "utf8"));
+												await window.tb.launcher.addApp({
+													// @ts-expect-error
+													title:
+														typeof appData.wmArgs.title === "object"
+															? {
+																	text: appData.wmArgs.title.text,
+																	weight: appData.wmArgs.title.weight,
+																	html: appData.wmArgs.title.html,
+																}
+															: appData.wmArgs.title,
+													name: appData.title,
+													icon: `/fs/apps/system/${appName}.tapp/${appData.icon}`,
+													src: `/fs/apps/system/${appName}.tapp/${appData.wmArgs.src}`,
+													size: {
+														width: appData.wmArgs.size.width,
+														height: appData.wmArgs.size.height,
+													},
+													single: appData.wmArgs.single,
+													resizable: appData.wmArgs.resizable,
+													controls: appData.wmArgs.controls,
+													message: appData.wmArgs.message,
+													snapable: appData.wmArgs.snapable,
+													advanced: appData.wmArgs.advanced,
+												});
+												installedApps.push({
+													name: appData.title,
+													user: await window.tb.user.username(),
+													config: `${targetDir}.tbconfig`,
+												});
+												console.log(`[TAUTH] Installed ${appData.title} from cloud`);
+											} catch (err) {
+												console.error(`[TAUTH] Failed to install app from ${appUrl}:`, err);
+											}
+										}
+										await window.tb.fs.promises.writeFile("/apps/installed.json", JSON.stringify(installedApps, null, 2));
+									},
+									{
+										message: "Synced apps from Terbium Cloud",
+										application: "System",
+										iconSrc: "/fs/apps/system/about.tapp/icon.svg",
+										time: 3000,
+									},
+									{
+										message: "Failed to sync apps from cloud",
+										application: "System",
+										iconSrc: "/fs/apps/system/about.tapp/icon.svg",
+										time: 3000,
+									},
+								);
+							} else {
+								console.log("[TAUTH] All cloud apps are already installed");
 							}
 						}
-						const appsToInstall = cloudAppUrls.filter((url: string) => !installedUrls.includes(url));
-						if (appsToInstall.length > 0) {
-							console.log("[TAUTH] Installing missing apps from cloud:", appsToInstall);
-							await window.tb.notification.Installing(
-								{
-									message: `Syncing ${appsToInstall.length} app${appsToInstall.length > 1 ? "s" : ""} from Terbium Cloud`,
-									application: "System",
-									iconSrc: "/fs/apps/system/about.tapp/icon.svg",
-								},
-								async () => {
-									for (const appUrl of appsToInstall) {
-										try {
-											const fileName = appUrl.split("/").pop() || "app.zip";
-											const appName = fileName.replace(/\.(zip|tapp)$/, "");
-											await window.tb.system.download(appUrl, `/apps/system/${appName}.zip`);
-											const response = await fetch(`/fs/apps/system/${appName}.zip`);
-											const zipFileContent = await response.arrayBuffer();
-											const targetDir = `/apps/system/${appName}.tapp/`;
-											// @ts-expect-error
-											await window.tb.fs.promises.mkdir(targetDir, { recursive: true });
-											const compressedFiles = window.tb.fflate.unzipSync(new Uint8Array(zipFileContent));
-											for (const [relativePath, content] of Object.entries(compressedFiles)) {
-												const fullPath = `${targetDir}${relativePath}`;
-												if (!relativePath.endsWith("/")) {
-													const pathParts = fullPath.split("/");
-													let currentPath = "";
-													for (let i = 0; i < pathParts.length - 1; i++) {
-														currentPath += `${pathParts[i]}/`;
-														try {
-															await window.tb.fs.promises.mkdir(currentPath);
-														} catch {}
-													}
-													await window.tb.fs.promises.writeFile(fullPath, window.tb.buffer.from(content));
-												}
-											}
-											await window.tb.fs.promises.unlink(`/apps/system/${appName}.zip`);
-											const appData = JSON.parse(await window.tb.fs.promises.readFile(`${targetDir}.tbconfig`, "utf8"));
-											await window.tb.launcher.addApp({
-												// @ts-expect-error
-												title:
-													typeof appData.wmArgs.title === "object"
-														? {
-																text: appData.wmArgs.title.text,
-																weight: appData.wmArgs.title.weight,
-																html: appData.wmArgs.title.html,
-															}
-														: appData.wmArgs.title,
-												name: appData.title,
-												icon: `/fs/apps/system/${appName}.tapp/${appData.icon}`,
-												src: `/fs/apps/system/${appName}.tapp/${appData.wmArgs.src}`,
-												size: {
-													width: appData.wmArgs.size.width,
-													height: appData.wmArgs.size.height,
-												},
-												single: appData.wmArgs.single,
-												resizable: appData.wmArgs.resizable,
-												controls: appData.wmArgs.controls,
-												message: appData.wmArgs.message,
-												snapable: appData.wmArgs.snapable,
-												advanced: appData.wmArgs.advanced,
-											});
-											installedApps.push({
-												name: appData.title,
-												user: await window.tb.user.username(),
-												config: `${targetDir}.tbconfig`,
-											});
-											console.log(`[TAUTH] Installed ${appData.title} from cloud`);
-										} catch (err) {
-											console.error(`[TAUTH] Failed to install app from ${appUrl}:`, err);
-										}
-									}
-									await window.tb.fs.promises.writeFile("/apps/installed.json", JSON.stringify(installedApps, null, 2));
-								},
-								{
-									message: "Synced apps from Terbium Cloud",
-									application: "System",
-									iconSrc: "/fs/apps/system/about.tapp/icon.svg",
-									time: 3000,
-								},
-								{
-									message: "Failed to sync apps from cloud",
-									application: "System",
-									iconSrc: "/fs/apps/system/about.tapp/icon.svg",
-									time: 3000,
-								},
-							);
-						} else {
-							console.log("[TAUTH] All cloud apps are already installed");
-						}
-					}
 						window.dispatchEvent(new Event("updWallpaper"));
 						window.dispatchEvent(new CustomEvent("proxy-change"));
 						window.dispatchEvent(new Event("upd-accent"));
@@ -1339,80 +1339,80 @@ export default async function Api() {
 						const settings: UserSettings = JSON.parse(await window.tb.fs.promises.readFile(`/home/${info.username}/settings.json`, "utf8"));
 						const davs = JSON.parse(await window.tb.fs.promises.readFile(`/apps/user/${info.username}/files/davs.json`, "utf8"));
 						if (!settings.wallpaper.startsWith("/assets/wallpapers") && !settings.wallpaper.startsWith("data:")) {
-						const res = await fetch(`/fs/${settings.wallpaper}`);
-						const blob = await res.blob();
-						const reader = new FileReader();
-						const dataURL: Promise<string> = new Promise((resolve, reject) => {
-							reader.onloadend = () => {
-								if (typeof reader.result === "string") {
-									resolve(reader.result);
-								} else {
-									reject(new Error("Failed to convert wallpaper to data URL"));
-								}
-							};
-							reader.onerror = () => {
-								reject(new Error("Failed to read wallpaper blob"));
-							};
-						});
-						reader.readAsDataURL(blob);
+							const res = await fetch(`/fs/${settings.wallpaper}`);
+							const blob = await res.blob();
+							const reader = new FileReader();
+							const dataURL: Promise<string> = new Promise((resolve, reject) => {
+								reader.onloadend = () => {
+									if (typeof reader.result === "string") {
+										resolve(reader.result);
+									} else {
+										reject(new Error("Failed to convert wallpaper to data URL"));
+									}
+								};
+								reader.onerror = () => {
+									reject(new Error("Failed to read wallpaper blob"));
+								};
+							});
+							reader.readAsDataURL(blob);
 							settings.wallpaper = await dataURL;
 						}
-					const installedApps = JSON.parse(await window.tb.fs.promises.readFile("/apps/installed.json", "utf8"));
-					const appUrls: string[] = [];
-					for (const app of installedApps) {
-						try {
-							const configContent = await window.tb.fs.promises.readFile(app.config, "utf8");
-							const config = JSON.parse(configContent);
-							if (config["pkg-download"]) {
-								appUrls.push(config["pkg-download"]);
-							} else if (config["anura-pkg"]) {
-								appUrls.push(config["anura-pkg"]);
+						const installedApps = JSON.parse(await window.tb.fs.promises.readFile("/apps/installed.json", "utf8"));
+						const appUrls: string[] = [];
+						for (const app of installedApps) {
+							try {
+								const configContent = await window.tb.fs.promises.readFile(app.config, "utf8");
+								const config = JSON.parse(configContent);
+								if (config["pkg-download"]) {
+									appUrls.push(config["pkg-download"]);
+								} else if (config["anura-pkg"]) {
+									appUrls.push(config["anura-pkg"]);
+								}
+							} catch (err) {
+								console.warn(`[TAUTH] Could not read config for ${app.name}:`, err);
 							}
-						} catch (err) {
-							console.warn(`[TAUTH] Could not read config for ${app.name}:`, err);
 						}
-					}
-					const repos = JSON.parse(await window.tb.fs.promises.readFile(`/apps/user/${info.username}/app store/repos.json`, "utf8"));
-					const toupload = [
-						{
-							settings: settings,
-							apps: {
-								repos,
-								installed: appUrls,
+						const repos = JSON.parse(await window.tb.fs.promises.readFile(`/apps/user/${info.username}/app store/repos.json`, "utf8"));
+						const toupload = [
+							{
+								settings: settings,
+								apps: {
+									repos,
+									installed: appUrls,
+								},
+								davs: davs,
 							},
-							davs: davs,
-						},
-					];
-					let changedSections = ["settings", "davs", "app repositories", "installed apps"];
-					if (!force) {
-						try {
-							const cloudData = await getinfo(null, null, "tbs");
-							const cloud = cloudData.settings?.[0];
-							if (cloud) {
-								const cloudApps: { repos?: unknown; installed?: unknown } = cloud.apps && !Array.isArray(cloud.apps) ? cloud.apps : {};
-								const cloudRepos = Array.isArray(cloudApps.repos) ? cloudApps.repos : [];
-								const cloudInstalled = Array.isArray(cloudApps.installed) ? cloudApps.installed : [];
-								changedSections = [];
-								if (stableStringify(cloud.settings) !== stableStringify(settings)) changedSections.push("settings");
-								if (stableStringify(cloud.davs) !== stableStringify(davs)) changedSections.push("davs");
-								if (stableStringify(cloudRepos) !== stableStringify(repos)) changedSections.push("app repositories");
-								if (stableStringify([...cloudInstalled].sort()) !== stableStringify([...appUrls].sort())) changedSections.push("installed apps");
+						];
+						let changedSections = ["settings", "davs", "app repositories", "installed apps"];
+						if (!force) {
+							try {
+								const cloudData = await getinfo(null, null, "tbs");
+								const cloud = cloudData.settings?.[0];
+								if (cloud) {
+									const cloudApps: { repos?: unknown; installed?: unknown } = cloud.apps && !Array.isArray(cloud.apps) ? cloud.apps : {};
+									const cloudRepos = Array.isArray(cloudApps.repos) ? cloudApps.repos : [];
+									const cloudInstalled = Array.isArray(cloudApps.installed) ? cloudApps.installed : [];
+									changedSections = [];
+									if (stableStringify(cloud.settings) !== stableStringify(settings)) changedSections.push("settings");
+									if (stableStringify(cloud.davs) !== stableStringify(davs)) changedSections.push("davs");
+									if (stableStringify(cloudRepos) !== stableStringify(repos)) changedSections.push("app repositories");
+									if (stableStringify([...cloudInstalled].sort()) !== stableStringify([...appUrls].sort())) changedSections.push("installed apps");
+								}
+							} catch (error) {
+								// If the comparison request fails, retain the default list so
+								// local changes are not lost and retry the complete upload.
+								console.warn("[TAUTH] Could not compare cloud sync state; uploading all sections:", error);
 							}
-						} catch (error) {
-							// If the comparison request fails, retain the default list so
-							// local changes are not lost and retry the complete upload.
-							console.warn("[TAUTH] Could not compare cloud sync state; uploading all sections:", error);
 						}
+						if (changedSections.length === 0) {
+							console.log("[TAUTH] Cloud sync already current; skipped upload");
+							return;
+						}
+						await setinfo(null, null, "tbs", toupload);
+						console.log(`[TAUTH] Uploaded changed sync sections: ${changedSections.join(", ")}`);
+					} finally {
+						window.tb.tauth.sync.isSyncing = false;
 					}
-					if (changedSections.length === 0) {
-						console.log("[TAUTH] Cloud sync already current; skipped upload");
-						return;
-					}
-					await setinfo(null, null, "tbs", toupload);
-					console.log(`[TAUTH] Uploaded changed sync sections: ${changedSections.join(", ")}`);
-				} finally {
-					window.tb.tauth.sync.isSyncing = false;
-				}
 				},
 				isSyncing: false,
 			},
@@ -1726,7 +1726,9 @@ export default async function Api() {
 					const extension = fileName.includes(".") ? fileName.split(".").pop()!.toLowerCase() : "";
 					const settings = JSON.parse(await window.tb.fs.promises.readFile("/system/etc/terbium/settings.json", "utf8"));
 					const fApps = settings.fileAssociatedApps;
-					const normalizedType = String(type || "").toLowerCase().replace(/^\./, "");
+					const normalizedType = String(type || "")
+						.toLowerCase()
+						.replace(/^\./, "");
 					let fileExts: Record<string, string[]> = {};
 					try {
 						fileExts = JSON.parse(await window.tb.fs.promises.readFile("/apps/system/files.tapp/extensions.json", "utf8"));
@@ -1785,19 +1787,23 @@ export default async function Api() {
 							if (!appInfo) {
 								for (const entry of installed) {
 									if (!entry.config) continue;
-								try {
-									const candidate = JSON.parse(await window.tb.fs.promises.readFile(entry.config, "utf8"));
-									const configuredName = String(candidate.name || candidate.config?.name || "").trim().toLowerCase();
-									const configuredTitle = candidate.config?.title || candidate.title;
-									const displayName = String(typeof configuredTitle === "string" ? configuredTitle : configuredTitle?.text || "").trim().toLowerCase();
-									if (configuredName === normalizedHandler || displayName === normalizedHandler) {
-										appInfo = entry;
-										break;
+									try {
+										const candidate = JSON.parse(await window.tb.fs.promises.readFile(entry.config, "utf8"));
+										const configuredName = String(candidate.name || candidate.config?.name || "")
+											.trim()
+											.toLowerCase();
+										const configuredTitle = candidate.config?.title || candidate.title;
+										const displayName = String(typeof configuredTitle === "string" ? configuredTitle : configuredTitle?.text || "")
+											.trim()
+											.toLowerCase();
+										if (configuredName === normalizedHandler || displayName === normalizedHandler) {
+											appInfo = entry;
+											break;
+										}
+									} catch {
+										// Ignore unrelated or malformed app entries.
 									}
-								} catch {
-									// Ignore unrelated or malformed app entries.
 								}
-							}
 							}
 							if (!appInfo?.config) throw new Error(`No installed app matches file handler "${customHandler}"`);
 							const appConfigRaw = JSON.parse(await window.tb.fs.promises.readFile(appInfo.config, "utf8"));
@@ -1879,14 +1885,18 @@ export default async function Api() {
 				},
 				addHandler: async (app: string, ext: string) => {
 					const settings: SysSettings = JSON.parse(await window.tb.fs.promises.readFile("/system/etc/terbium/settings.json", "utf8"));
-					const normalizedKey = String(ext || "").toLowerCase().replace(/^\./, "");
+					const normalizedKey = String(ext || "")
+						.toLowerCase()
+						.replace(/^\./, "");
 					(settings.fileAssociatedApps as Record<string, string>)[normalizedKey] = app;
 					await window.tb.fs.promises.writeFile("/system/etc/terbium/settings.json", JSON.stringify(settings, null, 2), "utf8");
 					return true;
 				},
 				removeHandler: async (ext: string) => {
 					const settings: SysSettings = JSON.parse(await window.tb.fs.promises.readFile("/system/etc/terbium/settings.json", "utf8"));
-					const normalizedKey = String(ext || "").toLowerCase().replace(/^\./, "");
+					const normalizedKey = String(ext || "")
+						.toLowerCase()
+						.replace(/^\./, "");
 					delete (settings.fileAssociatedApps as Record<string, string>)[normalizedKey];
 					await window.tb.fs.promises.writeFile("/system/etc/terbium/settings.json", JSON.stringify(settings, null, 2), "utf8");
 					return true;
@@ -1930,95 +1940,98 @@ export default async function Api() {
 		return;
 	window.loadLock = true;
 
-	const anura = import.meta.env.VITE_EDITION === "lite" ? null : await Anura.new({
-		milestone: 5,
-		FileExts: {
-			txt: { handler_type: "module", id: "anura.fileviewer" },
-			mp3: { handler_type: "module", id: "anura.fileviewer" },
-			flac: { handler_type: "module", id: "anura.fileviewer" },
-			wav: { handler_type: "module", id: "anura.fileviewer" },
-			ogg: { handler_type: "module", id: "anura.fileviewer" },
-			mp4: { handler_type: "module", id: "anura.fileviewer" },
-			mov: { handler_type: "module", id: "anura.fileviewer" },
-			webm: { handler_type: "module", id: "anura.fileviewer" },
-			gif: { handler_type: "module", id: "anura.fileviewer" },
-			png: { handler_type: "module", id: "anura.fileviewer" },
-			jpg: { handler_type: "module", id: "anura.fileviewer" },
-			jpeg: { handler_type: "module", id: "anura.fileviewer" },
-			svg: { handler_type: "module", id: "anura.fileviewer" },
-			pdf: { handler_type: "module", id: "anura.fileviewer" },
-			py: { handler_type: "module", id: "anura.fileviewer" },
-			js: { handler_type: "module", id: "anura.fileviewer" },
-			mjs: { handler_type: "module", id: "anura.fileviewer" },
-			cjs: { handler_type: "module", id: "anura.fileviewer" },
-			json: { handler_type: "module", id: "anura.fileviewer" },
-			html: { handler_type: "module", id: "anura.fileviewer" },
-			css: { handler_type: "module", id: "anura.fileviewer" },
-			default: { handler_type: "module", id: "anura.fileviewer" },
-		},
-		"handler-migration-complete": true,
-		apps: ["apps/fsapp.app"],
-		defaultsettings: {
-			"use-sw-cache": true,
-			applist: ["anura.browser", "anura.settings", "anura.fsapp", "anura.term"],
-			"relay-url": "wss://relay.widgetry.org/",
-			directories: {
-				apps: "/apps/anura/",
-				libs: "/system/lib/anura/",
-				init: "/system/etc/anura/init/",
-				bin: "/system/bin/anura/",
-			},
-		},
-		x86: {
-			debian: {
-				bzimage: "/images/debian-boot/vmlinuz-6.1.0-11-686",
-				initrd: "/images/debian-boot/initrd.img-6.1.0-11-686",
-				rootfs: [
-					"images/debian-rootfs/aa",
-					"images/debian-rootfs/ab",
-					"images/debian-rootfs/ac",
-					"images/debian-rootfs/ad",
-					"images/debian-rootfs/ae",
-					"images/debian-rootfs/af",
-					"images/debian-rootfs/ag",
-					"images/debian-rootfs/ah",
-					"images/debian-rootfs/ai",
-					"images/debian-rootfs/aj",
-					"images/debian-rootfs/ak",
-					"images/debian-rootfs/al",
-					"images/debian-rootfs/am",
-					"images/debian-rootfs/an",
-					"images/debian-rootfs/ao",
-					"images/debian-rootfs/ap",
-					"images/debian-rootfs/aq",
-					"images/debian-rootfs/ar",
-					"images/debian-rootfs/as",
-					"images/debian-rootfs/at",
-					"images/debian-rootfs/au",
-					"images/debian-rootfs/av",
-					"images/debian-rootfs/aw",
-					"images/debian-rootfs/ax",
-					"images/debian-rootfs/ay",
-					"images/debian-rootfs/az",
-					"images/debian-rootfs/ba",
-					"images/debian-rootfs/bb",
-					"images/debian-rootfs/bc",
-					"images/debian-rootfs/bd",
-					"images/debian-rootfs/be",
-					"images/debian-rootfs/bf",
-					"images/debian-rootfs/bg",
-					"images/debian-rootfs/bh",
-					"images/debian-rootfs/bi",
-					"images/debian-rootfs/bj",
-					"images/debian-rootfs/bk",
-					"images/debian-rootfs/bl",
-					"images/debian-rootfs/bm",
-					"images/debian-rootfs/bn",
-					"images/debian-rootfs/bo",
-				],
-			},
-		},
-	});
+	const anura =
+		import.meta.env.VITE_EDITION === "lite"
+			? null
+			: await Anura.new({
+					milestone: 5,
+					FileExts: {
+						txt: { handler_type: "module", id: "anura.fileviewer" },
+						mp3: { handler_type: "module", id: "anura.fileviewer" },
+						flac: { handler_type: "module", id: "anura.fileviewer" },
+						wav: { handler_type: "module", id: "anura.fileviewer" },
+						ogg: { handler_type: "module", id: "anura.fileviewer" },
+						mp4: { handler_type: "module", id: "anura.fileviewer" },
+						mov: { handler_type: "module", id: "anura.fileviewer" },
+						webm: { handler_type: "module", id: "anura.fileviewer" },
+						gif: { handler_type: "module", id: "anura.fileviewer" },
+						png: { handler_type: "module", id: "anura.fileviewer" },
+						jpg: { handler_type: "module", id: "anura.fileviewer" },
+						jpeg: { handler_type: "module", id: "anura.fileviewer" },
+						svg: { handler_type: "module", id: "anura.fileviewer" },
+						pdf: { handler_type: "module", id: "anura.fileviewer" },
+						py: { handler_type: "module", id: "anura.fileviewer" },
+						js: { handler_type: "module", id: "anura.fileviewer" },
+						mjs: { handler_type: "module", id: "anura.fileviewer" },
+						cjs: { handler_type: "module", id: "anura.fileviewer" },
+						json: { handler_type: "module", id: "anura.fileviewer" },
+						html: { handler_type: "module", id: "anura.fileviewer" },
+						css: { handler_type: "module", id: "anura.fileviewer" },
+						default: { handler_type: "module", id: "anura.fileviewer" },
+					},
+					"handler-migration-complete": true,
+					apps: ["apps/fsapp.app"],
+					defaultsettings: {
+						"use-sw-cache": true,
+						applist: ["anura.browser", "anura.settings", "anura.fsapp", "anura.term"],
+						"relay-url": "wss://relay.widgetry.org/",
+						directories: {
+							apps: "/apps/anura/",
+							libs: "/system/lib/anura/",
+							init: "/system/etc/anura/init/",
+							bin: "/system/bin/anura/",
+						},
+					},
+					x86: {
+						debian: {
+							bzimage: "/images/debian-boot/vmlinuz-6.1.0-11-686",
+							initrd: "/images/debian-boot/initrd.img-6.1.0-11-686",
+							rootfs: [
+								"images/debian-rootfs/aa",
+								"images/debian-rootfs/ab",
+								"images/debian-rootfs/ac",
+								"images/debian-rootfs/ad",
+								"images/debian-rootfs/ae",
+								"images/debian-rootfs/af",
+								"images/debian-rootfs/ag",
+								"images/debian-rootfs/ah",
+								"images/debian-rootfs/ai",
+								"images/debian-rootfs/aj",
+								"images/debian-rootfs/ak",
+								"images/debian-rootfs/al",
+								"images/debian-rootfs/am",
+								"images/debian-rootfs/an",
+								"images/debian-rootfs/ao",
+								"images/debian-rootfs/ap",
+								"images/debian-rootfs/aq",
+								"images/debian-rootfs/ar",
+								"images/debian-rootfs/as",
+								"images/debian-rootfs/at",
+								"images/debian-rootfs/au",
+								"images/debian-rootfs/av",
+								"images/debian-rootfs/aw",
+								"images/debian-rootfs/ax",
+								"images/debian-rootfs/ay",
+								"images/debian-rootfs/az",
+								"images/debian-rootfs/ba",
+								"images/debian-rootfs/bb",
+								"images/debian-rootfs/bc",
+								"images/debian-rootfs/bd",
+								"images/debian-rootfs/be",
+								"images/debian-rootfs/bf",
+								"images/debian-rootfs/bg",
+								"images/debian-rootfs/bh",
+								"images/debian-rootfs/bi",
+								"images/debian-rootfs/bj",
+								"images/debian-rootfs/bk",
+								"images/debian-rootfs/bl",
+								"images/debian-rootfs/bm",
+								"images/debian-rootfs/bn",
+								"images/debian-rootfs/bo",
+							],
+						},
+					},
+				});
 	if (anura) window.anura = anura;
 	// @ts-expect-error For backwards compatibility
 	if (anura) window.anura.fs.Shell = window.tfs.sh;

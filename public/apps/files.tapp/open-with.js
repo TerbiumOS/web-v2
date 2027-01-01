@@ -137,14 +137,14 @@ export async function showOpenWithDialog(path, extensions, handlers) {
 				invalidateFileHandlers();
 				setTimeout(() => {
 					tb.file.handler.openFile(path, ext);
-				}, 125)
+				}, 125);
 			},
 			onCancel: async () => {
 				answered = true;
 				await declineDefaultPrompt(ext);
 				setTimeout(() => {
 					tb.file.handler.openFile(path, ext);
-				}, 125)
+				}, 125);
 			},
 		});
 		// Permissions dialogs can be dismissed by clicking outside as well.
@@ -175,12 +175,12 @@ export async function showOpenWithDialog(path, extensions, handlers) {
 					tb.dialog.DirectoryBrowser({
 						title: "Select an application",
 						filter: ".tapp",
-							onOk: async appPath => {
-								try {
-									const app = JSON.parse(await tb.fs.promises.readFile(`${appPath}/.tbconfig`, "utf8"));
-									tb.window.create({ ...app.wmArgs, message: { type: "process", path } });
-									const appName = typeof app.title === "string" ? app.title : app.title?.text || app.name || appPath.split("/").pop();
-									await rememberDefault(appName);
+						onOk: async appPath => {
+							try {
+								const app = JSON.parse(await tb.fs.promises.readFile(`${appPath}/.tbconfig`, "utf8"));
+								tb.window.create({ ...app.wmArgs, message: { type: "process", path } });
+								const appName = typeof app.title === "string" ? app.title : app.title?.text || app.name || appPath.split("/").pop();
+								await rememberDefault(appName);
 							} catch (e) {
 								console.error(e);
 							}

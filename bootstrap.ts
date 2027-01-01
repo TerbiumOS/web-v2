@@ -55,7 +55,7 @@ async function InstallBrowser() {
 	}
 
 	let archive: AdmZip;
-	const url = isCloudflare ? "https://github.com/TerbiumOS/vendored-assets/raw/refs/heads/main/apps/tbrowse.zip" : (selectedEdition === "lite" ? "https://github.com/TerbiumOS/vendored-assets/raw/refs/heads/main/apps/tbrowse.zip" : "https://github.com/TerbiumOS/vendored-assets/raw/refs/heads/main/apps/fracital.zip");
+	const url = isCloudflare ? "https://github.com/TerbiumOS/vendored-assets/raw/refs/heads/main/apps/tbrowse.zip" : selectedEdition === "lite" ? "https://github.com/TerbiumOS/vendored-assets/raw/refs/heads/main/apps/tbrowse.zip" : "https://github.com/TerbiumOS/vendored-assets/raw/refs/heads/main/apps/fracital.zip";
 	try {
 		const response = await fetch(url);
 		if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);

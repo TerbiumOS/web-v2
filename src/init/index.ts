@@ -150,17 +150,17 @@ export async function init() {
 				alwaysFullscreen: false,
 			},
 		};
-	if (tcaccSettings && Array.isArray(tcaccSettings) && tcaccSettings[0] && tcaccSettings[0].settings) {
-		const cloudSettings = { ...tcaccSettings[0].settings } as Record<string, unknown>;
-		// Keep account identity in user.json. Older OOBE builds accidentally
-		// uploaded user.json as the cloud settings object.
-		for (const key of ["id", "username", "password", "perm", "pfp", "email", "securityQuestion"]) {
-			delete cloudSettings[key];
-		}
-		userSettings = {
-			...userSettings,
-			...cloudSettings,
-		};
+		if (tcaccSettings && Array.isArray(tcaccSettings) && tcaccSettings[0] && tcaccSettings[0].settings) {
+			const cloudSettings = { ...tcaccSettings[0].settings } as Record<string, unknown>;
+			// Keep account identity in user.json. Older OOBE builds accidentally
+			// uploaded user.json as the cloud settings object.
+			for (const key of ["id", "username", "password", "perm", "pfp", "email", "securityQuestion"]) {
+				delete cloudSettings[key];
+			}
+			userSettings = {
+				...userSettings,
+				...cloudSettings,
+			};
 		}
 		await window.tb.fs.promises.writeFile(`/home/${user}/settings.json`, JSON.stringify(userSettings));
 		await window.tb.fs.promises.mkdir(`/home/${user}/desktop`);

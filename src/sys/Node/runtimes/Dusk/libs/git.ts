@@ -397,7 +397,13 @@ const run = async ({ args, cwd, env }: HostBinaryContext, write: (text: string) 
 			if (!rest.includes("--global")) throw new Error("only 'git config --global' is supported");
 			const operands = rest.filter(value => !value.startsWith("-"));
 			const stored = await readStoredConfig(runtime);
-			if (rest.includes("--list") || rest.includes("-l")) return output(0, Object.entries(stored).map(([key, value]) => `${key}=${value}\n`).join(""));
+			if (rest.includes("--list") || rest.includes("-l"))
+				return output(
+					0,
+					Object.entries(stored)
+						.map(([key, value]) => `${key}=${value}\n`)
+						.join(""),
+				);
 			const [key, value] = operands;
 			if (!key) throw new Error("Usage: git config --global <key> [<value>]");
 			if (value === undefined) return stored[key.toLowerCase()] === undefined ? output(1, "") : output(0, `${stored[key.toLowerCase()]}\n`);
@@ -457,7 +463,7 @@ const run = async ({ args, cwd, env }: HostBinaryContext, write: (text: string) 
 export const gitBinary: StreamingHostBinary = (context: StreamingHostBinaryContext) => {
 	const encoder = new TextEncoder();
 	let stop!: (status: number) => void;
-	const stopped = new Promise<number>((resolve) => {
+	const stopped = new Promise<number>(resolve => {
 		stop = resolve;
 	});
 	let queue: Promise<void> = Promise.resolve();
