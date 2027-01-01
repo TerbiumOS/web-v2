@@ -19,7 +19,7 @@ type GitRuntime = {
 };
 
 const HELP = `${[
-	"usage: git [--version] [--help] <command> [<args>]",
+	"usage: git [-c <name>=<value>] [--version] [--help] <command> [<args>]",
 	"",
 	"Start a working area:",
 	"  clone <repository> [directory]    Clone a repository",
@@ -31,6 +31,8 @@ const HELP = `${[
 	"  commit -m <message>                Record staged changes",
 	"  checkout <branch> [directory]      Switch branches",
 	"  status [directory]                 Show working tree status",
+	"  config --global <key> [<value>]    Read or write a global setting",
+	"  config --global --list             List global settings",
 	"",
 	"Collaborate:",
 	"  fetch [remote] [directory]          Download objects and refs",
@@ -159,6 +161,15 @@ const currentBranch = async (runtime: GitRuntime, dir: string): Promise<string> 
 	}
 };
 
+const findRepositoryRoot = async (start: string): Promise<string | undefined> => {
+	let dir = normalize(start);
+	while (true) {
+		if (await window.tb.fs.promises.exists(join(dir, ".git"))) return dir;
+		if (dir === "/") return undefined;
+		dir = dirname(dir);
+	}
+};
+
 const requireArg = (value: string | undefined, usage: string): string => {
 	if (!value) throw new Error(`Usage: ${usage}`);
 	return value;
@@ -182,6 +193,53 @@ const repoDirectory = (args: string[], cwd: string, home: string): { dir: string
 
 const output = (status = 0, stdout = ""): HostBinaryResult => ({ status, stdout });
 
+type GitConfig = Record<string, string>;
+
+const parseGlobalOptions = (args: string[]): { overrides: GitConfig; directory?: string; argv: string[]; error?: string } => {
+	const overrides: GitConfig = {};
+	let directory: string | undefined;
+	let i = 0;
+	while (args[i] === "-c" || args[i] === "-C") {
+		const value = args[i + 1];
+		if (args[i] === "-C") {
+			if (!value) return { overrides, argv: [], error: "-C expects a <path> argument" };
+			directory = value;
+			i += 2;
+			continue;
+		}
+		const separator = value?.indexOf("=") ?? -1;
+		if (!value || separator <= 0) return { overrides, argv: [], error: "-c expects a <name>=<value> argument" };
+		overrides[value.slice(0, separator).trim().toLowerCase()] = value.slice(separator + 1);
+		i += 2;
+	}
+	return { overrides, directory, argv: args.slice(i) };
+};
+
+const configPath = async (runtime: GitRuntime): Promise<string> => `/apps/user/${await runtime.user.username()}/terminal/git.config`;
+
+const readStoredConfig = async (runtime: GitRuntime): Promise<GitConfig> => {
+	const path = await configPath(runtime);
+	if (!(await window.tb.fs.promises.exists(path))) return {};
+	try {
+		const parsed: unknown = JSON.parse(await window.tb.fs.promises.readFile(path, "utf8"));
+		return parsed && typeof parsed === "object" ? (parsed as GitConfig) : {};
+	} catch {
+		return {};
+	}
+};
+
+const writeStoredConfig = async (runtime: GitRuntime, config: GitConfig): Promise<void> => {
+	const path = await configPath(runtime);
+	const dir = dirname(path);
+	if (!(await window.tb.fs.promises.exists(dir))) await window.tb.fs.promises.mkdir(dir);
+	await window.tb.fs.promises.writeFile(path, JSON.stringify(config, null, 2), "utf8");
+};
+
+const identityOf = (username: string, config: GitConfig): { name: string; email: string } => ({
+	name: config["user.name"] || username,
+	email: config["user.email"] || `${username}@terbiumon.top`,
+});
+
 const errorMessage = (error: unknown): string => {
 	if (typeof error === "string") return error;
 	if (!error || typeof error !== "object") return String(error);
@@ -199,10 +257,12 @@ const errorMessage = (error: unknown): string => {
 
 const run = async ({ args, cwd, env }: HostBinaryContext, write: (text: string) => void): Promise<HostBinaryResult> => {
 	const runtime = api();
-	const command = args[0] ?? "help";
-	const rest = args.slice(1);
+	const { overrides, directory, argv, error: optionError } = parseGlobalOptions(args);
+	if (optionError) return { status: 1, stderr: `fatal: ${optionError}\n` };
+	const command = argv[0] ?? "help";
+	const rest = argv.slice(1);
 	const home = homePath({ args, cwd, env });
-	const workdir = resolvePath(cwd, "/", home);
+	const workdir = directory === undefined ? resolvePath(cwd, "/", home) : resolvePath(directory, cwd, home);
 	const message = (text: string): void => {
 		write(`${text}\n`);
 	};
@@ -210,6 +270,7 @@ const run = async ({ args, cwd, env }: HostBinaryContext, write: (text: string) 
 		write(text);
 	};
 	try {
+		const config: GitConfig = { ...(await readStoredConfig(runtime)), ...overrides };
 		if (command === "--version" || command === "version") return output(0, `git version ${git.version()}\n`);
 		if (command === "--help" || command === "-h" || command === "help") return output(0, HELP);
 		if (command === "gui") {
@@ -234,9 +295,9 @@ const run = async ({ args, cwd, env }: HostBinaryContext, write: (text: string) 
 				onAuth: auth,
 				onMessage: progress,
 			});
-			const username = await runtime.user.username();
-			await git.setConfig({ ...repoOptions(runtime, target), path: "user.name", value: username });
-			await git.setConfig({ ...repoOptions(runtime, target), path: "user.email", value: `${username}@terbiumon.top` });
+			const identity = identityOf(await runtime.user.username(), config);
+			await git.setConfig({ ...repoOptions(runtime, target), path: "user.name", value: identity.name });
+			await git.setConfig({ ...repoOptions(runtime, target), path: "user.email", value: identity.email });
 			return output(0, `Cloned ${url} into ${target}\n`);
 		}
 		if (command === "init") {
@@ -280,11 +341,11 @@ const run = async ({ args, cwd, env }: HostBinaryContext, write: (text: string) 
 				else if (rest[i] && !rest[i].startsWith("-")) commitMessage = rest[i];
 			}
 			commitMessage = requireArg(commitMessage, "git commit -m <message>");
-			const username = await runtime.user.username();
+			const identity = identityOf(await runtime.user.username(), config);
 			const oid = await git.commit({
 				...repoOptions(runtime, workdir),
-				author: { name: username, email: `${username}@terbiumon.top` },
-				committer: { name: username, email: `${username}@terbiumon.top` },
+				author: identity,
+				committer: identity,
 				message: commitMessage,
 			});
 			return output(0, `[${await currentBranch(runtime, workdir)} ${oid.slice(0, 7)}] ${commitMessage}\n`);
@@ -307,13 +368,12 @@ const run = async ({ args, cwd, env }: HostBinaryContext, write: (text: string) 
 			const remote = rest[0] && !rest[0].startsWith("-") ? rest[0] : "origin";
 			const branch = rest[1] && !rest[1].startsWith("/") && !rest[1].startsWith("-") ? rest[1] : undefined;
 			const target = resolvePath(rest.find(value => value.startsWith("/")) ?? ".", workdir, home);
-			const username = await runtime.user.username();
 			const result = await git.pull({
 				...repoOptions(runtime, target),
 				http: httpAdapter(runtime),
 				remote,
 				...(branch ? { ref: branch } : {}),
-				author: { name: username, email: `${username}@terbiumon.top` },
+				author: identityOf(await runtime.user.username(), config),
 				onAuth: authCallback(runtime),
 				onMessage: progress,
 			});
@@ -332,6 +392,49 @@ const run = async ({ args, cwd, env }: HostBinaryContext, write: (text: string) 
 				onMessage: progress,
 			});
 			return output(0, result.ok ? `Pushed to ${remote}.\n` : `Push to ${remote} completed with errors.\n`);
+		}
+		if (command === "config") {
+			if (!rest.includes("--global")) throw new Error("only 'git config --global' is supported");
+			const operands = rest.filter(value => !value.startsWith("-"));
+			const stored = await readStoredConfig(runtime);
+			if (rest.includes("--list") || rest.includes("-l")) return output(0, Object.entries(stored).map(([key, value]) => `${key}=${value}\n`).join(""));
+			const [key, value] = operands;
+			if (!key) throw new Error("Usage: git config --global <key> [<value>]");
+			if (value === undefined) return stored[key.toLowerCase()] === undefined ? output(1, "") : output(0, `${stored[key.toLowerCase()]}\n`);
+			await writeStoredConfig(runtime, { ...stored, [key.toLowerCase()]: value });
+			return output(0, "");
+		}
+		if (command === "rev-parse") {
+			const root = await findRepositoryRoot(workdir);
+			const queries: string[] = [];
+			for (let i = 0; i < rest.length; i++) {
+				const value = rest[i]!;
+				if (value === "--abbrev-ref") {
+					if (rest[i + 1] && !rest[i + 1]!.startsWith("-")) queries.push(`abbrev:${rest[++i]}`);
+					else queries.push("abbrev:HEAD");
+				} else queries.push(value);
+			}
+			const lines: string[] = [];
+			for (const query of queries) {
+				if (query === "--is-inside-work-tree") lines.push(root ? "true" : "false");
+				else if (query === "--show-toplevel") {
+					if (!root) throw new Error("not a git repository (or any of the parent directories): .git");
+					lines.push(root);
+				} else if (query === "--git-dir") {
+					if (!root) throw new Error("not a git repository (or any of the parent directories): .git");
+					lines.push(join(root, ".git"));
+				} else if (query.startsWith("abbrev:")) {
+					const ref = query.slice("abbrev:".length);
+					if (ref === "HEAD") lines.push(await currentBranch(runtime, workdir));
+					else lines.push(ref);
+				} else if (query.startsWith("-")) {
+					throw new Error(`unsupported rev-parse option: ${query}`);
+				} else {
+					if (!root) throw new Error("not a git repository (or any of the parent directories): .git");
+					lines.push(await git.resolveRef({ ...repoOptions(runtime, root), ref: query }));
+				}
+			}
+			return output(0, lines.map(line => `${line}\n`).join(""));
 		}
 		if (command === "log") {
 			const commits = await git.log({ ...repoOptions(runtime, workdir), depth: 20 });

@@ -310,10 +310,11 @@ export default function Recovery() {
 				setSelected(prevSelected => (prevSelected === (updCache ? 5 : 4) ? 0 : prevSelected + 1));
 			} else if (e.key === "Enter") {
 				if (selected === 0) {
+					const wasSetup = localStorage.getItem("setup");
 					localStorage.clear();
 					sessionStorage.clear();
 					sessionStorage.setItem("boot", "true");
-					if (localStorage.getItem("setup")) {
+					if (wasSetup) {
 						await window.tb.sh.format();
 						await window.tb.fs.promises.writeFile(
 							"/bootentries.json",
@@ -451,10 +452,11 @@ export default function Recovery() {
 						`
 						}
 						onClick={async () => {
+							const wasSetup = localStorage.getItem("setup");
 							localStorage.clear();
 							sessionStorage.clear();
 							sessionStorage.setItem("boot", "true");
-							if (localStorage.getItem("setup")) {
+							if (wasSetup) {
 								await window.tb.sh.format();
 								await window.tb.fs.promises.writeFile(
 									"/bootentries.json",
